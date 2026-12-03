@@ -1,108 +1,162 @@
-# Getting started: fork to your gallery
+# Build your first NixOS image
 
-## Prerequisites and costs
+You will build a 32-GiB Azure OS disk. You do not need an Azure subscription, a gallery or an Azure login yet. Choose **Actions** if you just want the image; choose **Linux** if you also want to learn how the build works.
 
-You need a GitHub account with Actions enabled on your fork; repository administration rights to create an environment and variables; an Azure tenant/subscription with Microsoft.Compute and Microsoft.ManagedIdentity registered; quota for temporary disks; and a **dedicated, otherwise empty resource group**. The disk-upload identity can delete every disk in that group: never place workloads there.
+## Route A: use GitHub Actions
 
-The bootstrap operator needs resource deployment/write permissions in that group, plus `Microsoft.Authorization/roleDefinitions/write` and `roleAssignments/write` at suitable scopes (for example a time-bound administrator-approved combination of Contributor and RBAC Administrator). These are **operator** permissions, not CI publisher permissions. Existing policy and PIM may require additional approvals. Use Azure CLI with Bicep, Git, GitHub CLI and jq. Build tools install only on disposable hosted runners; local Nix is optional. Do not copy someone else's CLI profile. Authenticate to **your** tenant explicitly and pass your subscription on every Azure command.
+1. Click **Fork** at the top of this repository. Open **your fork**, not the upstream project.
+2. Open **Actions**. If GitHub asks, click **I understand my workflows, go ahead and enable them**.
+3. Select **CI** in the left sidebar, then **Run workflow**. Choose branch **main**, enter image version **0.1.0**, and click the green **Run workflow** button.
+4. Open the new run. Expect jobs named `offline`, `nix (configuration)`, `nix (boot)`, `nix (vhd)` and `docs-execution`. The VHD job usually takes about 10–15 minutes; the complete tutorial rehearsal can take longer. Queue time and cold downloads vary.
+5. Wait for **all five jobs to turn green**. Open the run's **Artifacts** section and download **nixos-image** within three days. GitHub requires you to sign in to download artifacts.
+6. Unzip it. You should have exactly these two files:
 
-Gallery replicas, retained temporary disks, transactions, downloads, VM validation and GitHub artifact storage/minutes can incur costs. A 32-GiB version at an illustrative $0.05/GiB-month is about $1.60 per replica per month, not a quotation. A failed upload can leave a billable disk. Get a current regional estimate and set your own budget.
-
-## 1. Fork, review and build without Azure
-
-Fork the project, enable Actions, and review `images/nixos/site.nix` (empty by default). Never put secrets in Nix expressions or user data. The default opens guest SSH port 22, so your eventual Azure NSG must restrict it to your trusted administrative source or private access path.
-
-Run CI on `main` with version `0.1.0`. Record its run ID and source commit. All jobs must finish successfully; an artifact from a partial failure cannot be published. `nixos-image` contains `os.vhd.gz` and `manifest.json`; retention is three days. No Azure variables, environment, login or identity permission is needed for this step.
-
-## 2. Establish the OIDC subject before bootstrap
-
-Create a GitHub environment named **image-publish**, limited to the main branch. Where your GitHub plan supports it, require a reviewer and prevent self-review; if not, understand that dispatch authorization rests on repository writers and the main-only checks. Set Actions workflow token defaults to **read-only**, disable Actions creating/approving PRs, and require approval for outside-fork runs. The publish job alone requests write/OIDC permissions.
-
-Inspect your repository's OIDC settings:
-
-```sh
-export REPOSITORY='<your-owner>/<your-fork>'
-gh api "repos/$REPOSITORY/actions/oidc/customization/sub"
-gh api "repos/$REPOSITORY" --jq '{ownerId: .owner.id, repositoryId: .id}'
+```text
+manifest.json
+os.vhd.gz
 ```
 
-The response can include `use_immutable_subject` and `sub_claim_prefix`. When using the default template, append `:environment:image-publish` to the returned `sub_claim_prefix`; this is safer than reconstructing numeric identities by hand. Check `use_default` before using that rule: custom `include_claim_keys` templates need their own exact evaluation. Treat a missing prefix as a reason to verify the current API/documentation, not to guess.
+Open `manifest.json` in a text editor. Check `version` is `0.1.0`, `repository` is your fork, `commit` matches the run's commit, and `buildRunId` matches the number in its URL. Under `disks`, expect one `os.vhd`, `virtualBytes: 34359738368` and `bytes: 34359738880`. The manifest also records the full VHD SHA-256, Nix version, locked nixpkgs revision and lock-file hash. The compressed download is much smaller than the 32-GiB virtual disk; its exact size varies.
 
-Do **not** blindly assume a name-only subject. With classic defaults and this environment it is `repo:<owner>/<repository>:environment:image-publish`; with immutable subjects it includes the owner/repository numeric identities, for example `repo:<owner>@<owner-id>/<repository>@<repository-id>:environment:image-publish`. Custom subject templates may differ. Follow [GitHub's current subject documentation](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) and have an administrator verify the exact value. Trust **only** the environment subject in the FIC, not a PR subject or a second ungated branch subject. The environment restricts branch access because an environment subject alone does not encode `main`.
+The publish workflow checks the full decompressed bytes, hash and VHD footer before requesting Azure access. You do not need to decompress the download on your laptop. Keep its run ID for [publishing](tutorial/03-publish.md).
 
-## 3. Bootstrap your infrastructure (operator action)
+**You have built the first image.** Skip the Linux route if you prefer. Next, take the short file tour below and [customize your image](tutorial/02-customize.md), or [publish the unmodified image](tutorial/03-publish.md).
 
-These commands are instructions, not something CI performs. Substitute **every** placeholder and inspect the resulting target before submitting. Use an isolated CLI configuration if that is your normal process; no special owner-local path is required.
+## Route B: build on Linux
 
-```sh
-export SUBSCRIPTION='<your-subscription-uuid>'
-export TENANT='<your-tenant-uuid>'
-export LOCATION='<your-azure-region>'
-export GROUP='<your-dedicated-image-resource-group>'
-export GALLERY='<your-gallery-name>'
-export DEFINITION='<your-image-definition-name>'
-export IDENTITY='<your-publish-identity-name>'
-export OIDC_SUBJECT='<verified-environment-subject>'
-# Only if no approved authenticated CLI context is already available:
-# az login --tenant "$TENANT"
-# With an existing isolated context, set AZURE_CONFIG_DIR for every command;
-# do not change its default subscription. Verify BOTH returned identities.
-az account show --subscription "$SUBSCRIPTION" --query '{subscription:id,tenant:tenantId}'
-# Preview the group itself before creating it; confirm the name is unused.
-az group exists --subscription "$SUBSCRIPTION" --name "$GROUP"
-az deployment sub what-if --subscription "$SUBSCRIPTION" --location "$LOCATION" \
-  --name image-group-review --template-file infra/resource-group.bicep \
-  --parameters name="$GROUP" location="$LOCATION"
-# Proceed only after reviewing the creates-only group preview.
-az group create --subscription "$SUBSCRIPTION" --name "$GROUP" --location "$LOCATION"
-az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
-  --name image-bootstrap-review --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher='<your-publisher-label>'
+### 1. Prepare a Linux machine
+
+Use a disposable **x86_64 Linux machine or VM**, with Bash, Git, curl, Python 3, sudo, at least 8 GiB RAM and about 40 GiB free disk space. The image builder and VM test need hardware virtualization: `/dev/kvm` must be readable and writable. This tutorial is executed on GitHub's Ubuntu 24.04 x86_64 runners with KVM; it is not a cross-compilation recipe.
+
+On macOS or Windows, the simplest verified route is **Actions above**. These commands do not run natively on Darwin or Windows. Apple Silicon/ARM builds, WSL2 and remote-builder configuration have not been tested here. A Linux VM needs nested virtualization exposed by its hypervisor; installing Nix alone does not provide it.
+
+On a fresh Ubuntu machine, install the small host tools and check KVM:
+
+<!-- tutorial: shell -->
+```bash
+sudo apt-get update -qq
+sudo apt-get install -y git curl python3 xz-utils
+uname -m
+test -r /dev/kvm && test -w /dev/kvm
+df -h .
 ```
 
-Review creates, policy, scope and both role definitions. If accepted, use a group-scoped deployment stack so the bootstrap has an explicit resource inventory:
+Expect `x86_64`. The KVM check succeeds silently. If it fails, stop and use Actions or enable nested virtualization and the appropriate `kvm` group access on your Linux host.
 
-```sh
-az stack group create --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
-  --name image-bootstrap --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher='<your-publisher-label>' \
-  --action-on-unmanage detachAll --deny-settings-mode none --yes
+### 2. Install Nix and enable flakes
+
+The following installs Nix 2.36.0 as a multi-user service. Read the downloaded installer before running it if your normal process requires that. Use a fresh machine for this exercise rather than replacing an existing Nix installation.
+
+<!-- tutorial: shell -->
+```bash
+curl --fail --location https://releases.nixos.org/nix/nix-2.36.0/install -o /tmp/install-factory-nix
+sh /tmp/install-factory-nix --daemon --yes
+. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+mkdir -p "$HOME/.config/nix"
+printf 'experimental-features = nix-command flakes\n' >> "$HOME/.config/nix/nix.conf"
+nix --version
 ```
 
-`detachAll` deliberately does not delete resources omitted by a future update or by stack removal. Stack removal is **not** teardown. An ordinary incremental group deployment is an alternative if your change process manages inventory elsewhere; use `create` instead of `what-if` and a distinct apply name. Nested deployment names have distinct suffixes. Wait for success; on partial failure inventory the group and repair only after review, never blindly delete or broaden roles. No storage account or account key is needed.
+Expect `nix (Nix) 2.36.0`. In a new terminal, source that profile again if `nix` is not on your PATH. A [flake](02-concepts.md#flake) is the repository's build entry point; enabling flakes lets you run its commands.
 
-The template creates the user-assigned identity, FIC, gallery, generalized Linux x64 V2 Standard definition, two custom roles and their assignments. It does not create VM infrastructure or publish a version. Module telemetry is disabled. Normal RBAC-only gallery behavior needs no optional sharing profile.
+### 3. Clone the source
 
-Read stack outputs using `az stack group show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" --name image-bootstrap --query outputs`. With the alternative ordinary deployment, use `az deployment group show ... --query properties.outputs` and its actual deployment name. Verify:
+These commands use a new directory. If you already have a clone there, choose another location instead of overwriting your work.
 
-- Publisher **version role**: definition-scoped, exactly read image/read version/write version; no delete or role management.
-- Publisher **upload role**: group-scoped, exactly disk read/write/delete/beginGetAccess/endGetAccess. This includes all disks in the group and issuance of disk-specific write SAS; it is not a name-prefix sandbox.
-- FIC issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, subject equal to your verified protected-environment subject.
-- No unintended inherited/direct broad permissions. Principal ID is for RBAC; client ID is for login.
-
-## 4. Set variables, publish and verify
-
-Set repository variables from your own values/outputs (none are secrets):
-
-```sh
-gh variable set AZURE_CLIENT_ID --body '<identityClientId output>'
-gh variable set AZURE_TENANT_ID --body "$TENANT"
-gh variable set AZURE_SUBSCRIPTION_ID --body "$SUBSCRIPTION"
-gh variable set IMAGE_RESOURCE_GROUP --body "$GROUP"
-gh variable set IMAGE_GALLERY_NAME --body "$GALLERY"
-gh variable set IMAGE_DEFINITION_NAME --body "$DEFINITION"
-gh variable set IMAGE_LOCATION --body "$LOCATION"
-gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --body true
+<!-- tutorial: shell -->
+```bash
+mkdir -p "$HOME/Development/DamianFlynn"
+git clone https://github.com/DamianFlynn/azure-image-factory.git "$HOME/Development/DamianFlynn/azure-image-factory"
+cd "$HOME/Development/DamianFlynn/azure-image-factory"
+git status --short
 ```
 
-Run these from your fork checkout (or pass `--repo "$REPOSITORY"`). Do not configure any Azure client secret. After reviewing the successful **current main** CI run, dispatch:
+`git status --short` should print nothing. You are building the public source; switch `origin` to your own fork before pushing your changes later.
 
-```sh
-gh workflow run publish.yml --ref main -f enablePublish=true -f buildRunId='<reviewed-CI-run-id>'
+### 4. Build the image
+
+<!-- tutorial: shell -->
+```bash
+nix build --no-update-lock-file .#default -L
 ```
 
-A pull request, fork-source run, stale main commit, wrong workflow, failure or incomplete run is rejected before the OIDC job. An additional environment approval may be required. Publishing uploads to a new temporary managed disk, revokes its short-lived write URI, imports an excluded-from-latest gallery version and waits for replication. It deletes only confirmed owned unattached source disks after success. A GitHub release `nixos/<version>` carries `published-manifest.json`, not a multi-gigabyte VHD.
+The first run downloads Nix packages and builds the disk. Expect build logs followed by a successful exit and a `result` symlink in your working directory. `--no-update-lock-file` keeps the reviewed input versions fixed.
 
-Read the release manifest and Azure version status independently. If Azure succeeds but release creation fails, do **not** repeat the import: follow [recovery](06-operations.md). Disable the opt-in variable between releases if desired. Finally [qualify a disposable consumer](04-consuming.md); CI green is not Azure boot proof.
+### 5. Find and inspect the VHD
+
+<!-- tutorial: shell -->
+```bash
+VHD=$(find -L result -type f -name '*.vhd' -print -quit)
+test -n "$VHD"
+printf 'VHD: %s\n' "$VHD"
+python3 -c 'import importlib.util,json,pathlib,sys; s=importlib.util.spec_from_file_location("artifact","scripts/artifact.py"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(json.dumps(m.inspect(pathlib.Path(sys.argv[1])),indent=2))' "$VHD"
+du -h "$VHD"
+```
+
+The path is under `result/` and ultimately `/nix/store/`. Expect the inspection to report:
+
+```json
+{
+  "file": "os.vhd",
+  "lun": null,
+  "bytes": 34359738880,
+  "virtualBytes": 34359738368,
+  "sha256": "<64 hexadecimal characters, specific to your build>"
+}
+```
+
+The inspector rejects a wrong footer, dynamic VHD or incorrect length. `du` shows allocated host storage, not virtual capacity. A sparse file can occupy far less space and still be a **fixed-format** VHD. Do not copy it with a tool that expands holes onto an undersized filesystem.
+
+A local build has no GitHub run/provenance record. The supplied publisher accepts a successful current-main **CI run**, not an arbitrary local VHD. Use local builds for learning and iteration; rebuild your final main commit in Actions before publishing.
+
+### 6. Boot the factory's test VM
+
+<!-- tutorial: shell -->
+```bash
+nix build --no-update-lock-file .#checks.x86_64-linux.boot -L
+```
+
+Expect the `factory-identity-and-access` test to pass. It boots QEMU, tests key-only SSH and sudo, checks clean noninteractive output, reboots and exercises a disposable labelled-state disk. This fixture disables Azure cloud-init/agent services and enables Docker for its assertions; it is **not a boot of your Azure VHD or your site overlay**.
+
+To look around that fixture, build its interactive driver:
+
+<!-- tutorial: shell -->
+```bash
+nix build --no-update-lock-file .#checks.x86_64-linux.boot.driverInteractive --out-link result-test-driver
+./result-test-driver/bin/nixos-test-driver --interactive
+```
+
+At the Python prompt, enter:
+
+<!-- tutorial: console -->
+```python
+start_all()
+machine.wait_for_unit("multi-user.target")
+machine.succeed("cat /etc/os-release")
+machine.succeed("systemctl is-active factory-host-identity.service")
+exit()
+```
+
+You should see NixOS release information and `active`. The Python driver talks to the guest as root over its test channel; no guest password is needed. Use `machine.succeed("your Linux command")` to explore, then `exit()` to stop the VM. Never point this disposable test's formatting commands at a real disk.
+
+## A five-minute source tour
+
+| File | What you change or learn |
+| --- | --- |
+| [flake.nix](../flake.nix) | Connects the pinned NixOS packages, Azure base and your site settings; exports the default VHD and tests |
+| [flake.lock](../flake.lock) | Records the exact input revision and content hash; commit it with intentional dependency changes |
+| [site.nix](../images/nixos/site.nix) | Your packages, users and site settings; start here rather than editing factory modules |
+| [modules/default.nix](../images/nixos/modules/default.nix) | Cloud-init, Azure agent, SSH policy, tools and optional features |
+| [modules/identity.nix](../images/nixos/modules/identity.nix) | Starts one host-key selector before SSH and the Azure agent |
+| [modules/tailscale.nix](../images/nixos/modules/tailscale.nix) | Optional outbound enrollment using a VM identity and Key Vault |
+| [modules/containers.nix](../images/nixos/modules/containers.nix) | Optional Docker storage and published-port guard |
+| [modules/interactive.nix](../images/nixos/modules/interactive.nix) | Interactive login tools, without banners in automation |
+| [build.sh](../images/nixos/build.sh) | CI wrapper that adds provenance and compresses the VHD |
+
+You do not need to learn the Nix language before trying the examples. The primer explains [flake](02-concepts.md#flake), [lock file](02-concepts.md#lock-file), [closure](02-concepts.md#closure) and [generation](02-concepts.md#generation) in a few sentences.
+
+**Next: [Make the image yours](tutorial/02-customize.md) → [Publish to your gallery](tutorial/03-publish.md) → [Deploy a VM](04-consuming.md).**
+
+### How these instructions are checked
+
+The `docs-execution` CI job runs every marked Bash block above, verbatim, on a fresh Linux runner. It also enters the shown Python commands into the interactive driver and runs the customization exercises next. CI uses a process-local URL rewrite so the literal clone command makes a clean clone of the exact PR/main checkout under test, rather than accidentally testing a different upstream main. It does not configure Azure or install anything on your laptop. See [the runner](../scripts/run-tutorial.py).

@@ -1,0 +1,1 @@
+{ ... }: { imageFactory.stateLabel = "work-state"; }
