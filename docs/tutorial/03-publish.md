@@ -101,7 +101,7 @@ az stack group show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
   --name image-bootstrap --query '{state:provisioningState,outputs:outputs}'
 ```
 
-Expect `Succeeded` and outputs named `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionId` and `galleryId`. `detachAll` records ownership without deleting resources when the stack changes or is removed; it is **not teardown**. If the command is interrupted, read the live stack state before deciding whether to retry.
+Expect state `succeeded` and outputs named `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionId` and `galleryId`. `detachAll` records ownership without deleting resources when the stack changes or is removed; it is **not teardown**. If the command is interrupted, read the live stack state before deciding whether to retry.
 
 Check federation and role assignments:
 

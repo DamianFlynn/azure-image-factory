@@ -31,6 +31,7 @@ jobs:
           az bicep build --file infra/resource-group.bicep --outfile "$RUNNER_TEMP/resource-group.json"
           az bicep build --file infra/gallery.bicep --outfile "$RUNNER_TEMP/gallery.json"
           az bicep build --file examples/consumer.bicep --outfile "$RUNNER_TEMP/consumer.json"
+          az bicep build --file examples/consumer-network.bicep --outfile "$RUNNER_TEMP/consumer-network.json"
   docs-execution:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

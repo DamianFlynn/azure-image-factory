@@ -126,10 +126,16 @@ CUSTOM_SYSTEM=$(nix build --no-update-lock-file .#nixosConfigurations.azure.conf
 test -x "$CUSTOM_SYSTEM/sw/bin/tree"
 test -x "$CUSTOM_SYSTEM/sw/bin/btop"
 test "$(readlink "$CUSTOM_SYSTEM/etc/localtime")" != ''
-echo 'Custom VHD built; tree, btop and time-zone configuration are in its system closure'
+grep -Fq "$(cut -d ' ' -f 1,2 "$keydir/admin.pub")" "$CUSTOM_SYSTEM/etc/ssh/authorized_keys.d/operator"
+grep -q en_GB.UTF-8 "$CUSTOM_SYSTEM/etc/locale.conf"
+test -e "$CUSTOM_SYSTEM/etc/systemd/system/docker.service"
+test ! -e "$CUSTOM_SYSTEM/etc/systemd/system/tailscaled.service"
+grep -q work-state "$CUSTOM_SYSTEM/etc/fstab"
+grep -qx 'hello from your module' "$CUSTOM_SYSTEM/etc/factory-module-example"
+echo 'Custom VHD built; packages, public key, locale, service policy, state label and module are in its system closure'
 ```
 
-Expect `result-custom` to point to a new VHD output and the final confirmation line. The [system closure](../02-concepts.md#closure) is the software/configuration installed into that image. Evaluation confirms each setting; this build also confirms the combined profile produces a disk. These are not claims of Azure login, Tailscale enrollment or Docker ingress acceptance.
+Expect `result-custom` to point to a new VHD output and the final confirmation line. These checks inspect the actual built system closure, not just the text you edited. The [system closure](../02-concepts.md#closure) is the software/configuration installed into that image. Evaluation confirms each setting; this build also confirms the combined profile produces a disk. These are not claims of Azure login, Tailscale enrollment or Docker ingress acceptance.
 
 For any single example, use the same `nix build --no-update-lock-file .#default -L` command from the build tutorial after copying it to `site.nix`. Each result is a new image; editing a Nix file does not change an already-deployed VM.
 
