@@ -33,6 +33,10 @@ The helper bypasses proxies for IMDS, rejects redirects/non-vault URLs, keeps to
 
 Set `imageFactory.docker.enable = true`. This grants the administrator root-equivalent Docker access and uses optional persistent state for data-root. Published-port ingress is deliberately overlay-only even if Tailscale is disabled. Local and container egress still work. Do not disable the guard simply because a workload is unreachable: decide and test the desired ingress policy. No application containers or registry credentials are baked into the image.
 
+## Community agent project (separate and optional)
+
+[Azure agents for NixOS](https://github.com/DamianFlynn/nixos-azure-agents) is a separate, unofficial community project with opt-in Monitor and experimental Defender modules. It is **not an input to this factory**, and no extra agent or vendor binary is bundled here. Review that project's current evidence, Microsoft entitlement/licensing and host-wide compatibility/security implications independently before considering a private overlay; public source availability is not vendor support, protection assurance or permission to redistribute an agent-containing image. Enabling it requires a separately reviewed integration and fresh qualification, not a factory feature switch.
+
 ## Tear down safely
 
 Disable publishing and remove/disable the FIC first. Inventory versions, references and retained upload disks; consumers can depend on old versions in other groups/subscriptions. Back up or export what is needed and remove consumers before deleting required versions. Revoke any residual managed-disk access, then delete only confirmed factory-owned unattached temporary disks. Separately approve gallery/version deletion, UAMI/RBAC/custom-role cleanup and group deletion. An incremental Bicep deployment does not remove omitted resources. No teardown script, deletion cascade, cost-free retention or automatic rollback is supplied. Never delete the group to fix a partial publish without checking every resource and consumer.
