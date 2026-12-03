@@ -157,6 +157,24 @@ class Contract(unittest.TestCase):
                             text = re.sub(r'#\d+;', '', line)
                             self.assertNotIn(';', text, str(path))
 
+    def test_local_markdown_heading_fragments(self):
+        import re
+        for path in ROOT.rglob('*.md'):
+            if '.git' in path.parts:
+                continue
+            for dest in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)', path.read_text()):
+                if '://' in dest or '#' not in dest:
+                    continue
+                name, fragment = dest.split('#', 1)
+                target = (path.parent / name).resolve() if name else path
+                self.assertTrue(target.is_file(), (str(path), dest))
+                if target.suffix == '.md':
+                    # The plain headings used here follow GitHub's punctuation
+                    # removal and space-to-hyphen fragment convention.
+                    headings = re.findall(r'^#{1,6}\s+(.+)$', target.read_text(), re.M)
+                    slugs = [re.sub(r'[^\w\s-]', '', h.lower()).replace(' ', '-') for h in headings]
+                    self.assertIn(fragment, slugs, (str(path), dest))
+
     def test_local_shell_syntax(self):
         subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
 
