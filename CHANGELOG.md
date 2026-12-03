@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+### Qualification evidence
+
+- Private isolated qualification of source `8777c91acda1e7dd117e37d3b45a63b911ec9618`, version 0.1.0, on 2026-12-03: managed-disk import/replication, immutable provenance release, one Azure first boot and guest-agent Ready; VM deallocated after no-login evidence.
+- Document the exact evidence boundary, polling-bound timing, optional-state/cloud-init/distro warnings and remaining Azure login/reboot/state/Docker/Tailscale checks; no private infrastructure identifiers or raw evidence are included.
+- Enable managed boot diagnostics and explicit extensions-off/image-default patching in the compiled minimal native consumer example; the actual Azure proof used an adopter-managed consumer deployment, not that example.
+
 ### Adopter-path corrections
 
 - Send only static identity-selection/readiness events to both journal and serial console, with a configuration assertion.
 - Reclaim disposable publish-runner SDK storage, reconstruct zero regions sparsely and budget nonzero allocation with a reserve; preserve full logical fixed-VHD/hash validation and test low-space reconstruction.
-
 - Give role assignments preview-evaluable deterministic names using known resource IDs, not runtime principal IDs.
 - Explain the OIDC API's immutable subject prefix and reuse of an already authenticated isolated CLI context.
 - Preview the new resource group before creation and document inventory-managed bootstrap with a nondeleting deployment stack.
@@ -20,6 +25,6 @@
 
 ### Compatibility and qualification
 
-- This is not a binary continuation of earlier related images; it requires its own Azure boot/import qualification. No public image version is released by this entry.
+- This is not a binary continuation of earlier related images; historical results do not qualify it. The private qualification above is limited to this exact binary and first-boot scope; no publicly shared gallery image or production qualification is implied.
 - Extra community Azure monitoring/security agents are intentionally absent; standard upstream cloud-init and Azure Linux agent remain included.
 - MIT applies to the project's own work, not the entire image closure.

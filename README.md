@@ -13,7 +13,8 @@ Experimental, community maintained, no SLA. **NixOS is not a Microsoft-supported
 | Capability | Evidence boundary |
 | --- | --- |
 | Locked evaluation, Python contracts, Bicep compilation, hosted QEMU tests and VHD artifact | Executed by [CI](../../actions/workflows/ci.yml); see [validation scope](docs/06-operations.md) |
-| Public edition provisioning, managed-disk import and real Azure boot | **Not yet qualified on Azure**; must be tested in the adopter's subscription |
+| Managed-disk import, first Azure boot and guest-agent readiness | **Qualified on Azure for OS-only Gen2 Standard import, first boot and guest-agent Ready on 2026-12-03; Azure login-level acceptance remains unverified.** See the [exact evidence boundary](docs/06-operations.md#azure-qualification--2026-12-03). |
+| Azure SSH/admin/sudo/banner/Docker/state-volume/reboot/Tailscale acceptance | **Unverified on Azure**; hosted tests are not a substitute for these acceptance checks in your subscription |
 | Design lineage | Earlier related image versions 0.1.7–0.1.11 were published; 0.1.11 boot/redeploy proved persistent SSH identity and agent readiness. This edition has a new foundation and nixpkgs pin, so those results do not qualify its binary. |
 | Additional monitoring/security agents | Not included; an optional public-only integration is reserved, not enabled |
 

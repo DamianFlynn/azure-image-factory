@@ -19,6 +19,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   location: location
   properties: {
     hardwareProfile: { vmSize: vmSize }
+    diagnosticsProfile: { bootDiagnostics: { enabled: true } }
     storageProfile: {
       imageReference: { id: imageVersionId }
       osDisk: {
@@ -32,9 +33,11 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
     osProfile: {
       computerName: name
       adminUsername: adminUsername
+      allowExtensionOperations: false
       linuxConfiguration: {
         disablePasswordAuthentication: true
         provisionVMAgent: true
+        patchSettings: { assessmentMode: 'ImageDefault', patchMode: 'ImageDefault' }
         ssh: { publicKeys: [{ path: '/home/${adminUsername}/.ssh/authorized_keys', keyData: sshPublicKey }] }
       }
     }

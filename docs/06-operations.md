@@ -8,6 +8,23 @@ The hosted boot test disables Azure cloud-init and the agent runtime because QEM
 
 Earlier related images were published as 0.1.7–0.1.11; 0.1.11 had verified real boot/redeploy with retained SSH identity and agent readiness. Login refinements, operator tools and Docker had entered the reviewed source snapshot for the next image. This public foundation and nixpkgs pin are new: **do not claim those historical Azure results for this edition**. No public image version is tagged merely by preparing this repository.
 
+## Azure qualification — 2026-12-03
+
+Qualified on Azure for OS-only Gen2 Standard import, first boot and guest-agent Ready on 2026-12-03; Azure login-level acceptance remains unverified.
+
+The maintainer followed the adopter bootstrap/build/publication path in a private, isolated environment, correcting the documented preview, OIDC and runner-storage findings through green PRs. Qualified source: `8777c91acda1e7dd117e37d3b45a63b911ec9618`, version `0.1.0`, locked public NixOS 26.05 input. The image configuration is unchanged by the subsequent evidence/documentation update. This is maintainer-collected evidence, not an independent audit or a publicly shared gallery image; private infrastructure identifiers, logs and release assets are not published here.
+
+| Observation | Evidence and limit |
+| --- | --- |
+| Publication | Full logical 32-GiB fixed-VHD/hash/source validation; OIDC exchange succeeded with the API-derived immutable subject; managed-disk import, regional replication Completed, immutable provenance release and owned temporary-disk deletion all succeeded. |
+| Consumer | One x64 Gen2 Standard VM, extensions off, image-default patching, encryption-at-host off, no Tailscale, own network with explicit outbound connectivity and unsolicited inbound denied; notifications-disabled shutdown schedule. An adopter-managed consumer deployment was used, not an Azure apply of the minimal native Bicep example. |
+| Provisioning and guest | Provisioning Succeeded; agent Ready observed about 108 seconds after VM creation (polling-bound, not an SLO); guest reported `nixos` / `26.05`, Azure Linux agent `2.16.0.2`, and the requested computer name. |
+| Serial | Static identity events selected OS-disk fallback, generated Ed25519/RSA host keys and reached `factory-host-identity: ready`; cloud-init finished with zero module failures. No guest login or guest command was performed. |
+| Known warnings | Missing optional state volume produced `/srv/state` / filesystem-check dependency messages before successful fallback; cloud-init's optional keys-to-console helper was unavailable; the agent warned that it used a generic distro implementation for NixOS. These were observed alongside Ready, not hidden or treated as full distro support. |
+| End state | Evidence collection lasted about 220 seconds; VM was deallocated and its power state verified. Gallery, OS disk and network resources remained for private review and continued storage/IP billing. |
+
+**Unverified on Azure:** injected-key authentication, administrator/sudo access, shell/banner/noninteractive behavior, Docker/network guard, labelled-state persistence across reboot/replacement, live Tailscale/Key Vault enrollment and cross-tenant use. No reboot, replacement, data disk or workload acceptance was performed in this Azure proof. The separate hosted QEMU tests retain their narrower claims above. Each adopter and every new binary still needs its own qualification; this evidence does not make the factory production-qualified.
+
 ## Troubleshooting: symptom → cause → fix
 
 | Symptom | Cause | Fix |
@@ -26,6 +43,9 @@ Earlier related images were published as 0.1.7–0.1.11; 0.1.11 had verified rea
 | Docker starts but published port is unreachable over the VNet | Intentional forwarded-ingress guard, not just host INPUT filtering | Use the approved overlay path or author/review a different policy. Test default and user-defined bridges plus firewall restart. |
 | Publish fails with `No space left on device` while verifying/decompressing, before Azure login | A small compressed artifact expands to a full fixed 32-GiB VHD; an otherwise untouched hosted runner may not have that much free space | The publish job reclaims unused disposable-runner SDK storage, then reconstructs zero-only regions as filesystem holes. The file still has the full logical length and fixed-VHD footer; every logical byte is hashed and checked. Verification budgets each nonzero allocation plus a reserve, not the much larger logical capacity. A custom runner needs a sparse-capable filesystem and enough space for nonzero data; SDK cleanup alone may not free a full disk's capacity. Azure disk quota is unrelated to this pre-login failure. |
 | Environment required-reviewer creation is rejected for the billing plan | GitHub restricts some protection rules by repository visibility and plan | Retain main-only deployment branch protection, explicit publication opt-ins and repository-writer authorization. Do not claim an independent reviewer gate exists if the API rejected it. Upgrade/use a supported plan if your policy mandates that gate. |
+| Optional `/srv/state` or its filesystem-check dependency fails on an OS-only first boot | No consumer-owned `factory-state` filesystem exists | Expected only when followed by the static `state-disk-absent-or-blank; using-os-disk` and `ready` events; do not format a guessed device. It is not proof of persistent-state acceptance. |
+| Agent warns about a generic NixOS distro implementation, or cloud-init keys-to-console helper is unavailable | Upstream distro/packaging limitations | First qualification still reached cloud-init completion and agent Ready. Keep extensions off and image-default patching; inspect actual provisioning/serial evidence. Do not equate Ready with Microsoft support or working extensions. |
+| Boot-log CLI output looks like one `b'...\\r\\n...'` line | A CLI version rendered downloaded bytes as a Python literal | Decode the literal with a safe literal parser, not `eval`, before inspecting lines. Retain the raw private capture and test the parser; this is a collector-format issue, not a reason to reboot/redeploy the VM. |
 | CI VM fails for lack of KVM or disk space | Hosted runner capability/closure size, not Azure permissions | Use a KVM-capable Ubuntu runner, inspect free space; SDK reclamation is restricted to the disposable runner. Do not install/clean the developer machine to work around it. |
 
 ## Publication failures and retained cost
