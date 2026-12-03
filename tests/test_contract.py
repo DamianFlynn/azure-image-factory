@@ -51,6 +51,15 @@ class Contract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 artifact.inspect(disk)
 
+    def test_verification_free_space_budget(self):
+        destination = Path('verified')
+        with patch.object(artifact.shutil, 'disk_usage') as usage:
+            usage.return_value.free = 1024 + 256 * 1024**2
+            artifact.require_space(destination, 1024)
+            usage.return_value.free -= 1
+            with self.assertRaisesRegex(ValueError, 'Insufficient free space'):
+                artifact.require_space(destination, 1024)
+
     def test_generated_files(self):
         for name in ['a/__pycache__/x.pyc', '.env', 'x.vhd', 'evidence/result.json', '.vscode/settings.json',
                      'build/output.json', 'image.tar.gz', '.pytest_cache/data', '.DS_Store', 'result-boot',

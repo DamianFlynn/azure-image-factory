@@ -51,6 +51,12 @@ def create(directory, version):
     (directory / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
+def require_space(destination, expected_bytes):
+    # Decompression writes a full fixed VHD, including zero-filled regions.
+    if shutil.disk_usage(destination.parent).free < expected_bytes + 256 * 1024**2:
+        raise ValueError('Insufficient free space for VHD verification; reclaim disposable runner SDK storage or use a larger runner')
+
+
 def verify(directory, destination):
     manifest = json.loads((directory / 'manifest.json').read_text())
     if manifest['repository'] != os.environ['GITHUB_REPOSITORY'] or manifest['commit'] != os.environ['GITHUB_SHA']:
@@ -60,6 +66,7 @@ def verify(directory, destination):
     disk, = manifest['disks']
     if disk['file'] != 'os.vhd' or not 512 < disk['bytes'] <= 64 * 1024**3 + 512:
         raise ValueError('Invalid disk contract')
+    require_space(destination, disk['bytes'])
     destination.mkdir(parents=True, exist_ok=False)
     with gzip.open(directory / 'os.vhd.gz', 'rb') as source, (destination / 'os.vhd').open('wb') as target:
         count = 0

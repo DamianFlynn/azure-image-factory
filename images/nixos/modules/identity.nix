@@ -22,6 +22,9 @@ in {
       RuntimeDirectory = "factory-host-identity";
       RuntimeDirectoryMode = "0700";
       UMask = "0077";
+      # Only static status events, never keys; available in Azure serial diagnostics.
+      StandardOutput = "journal+console";
+      StandardError = "journal+console";
       LimitCORE = 0;
       MemorySwapMax = 0;
       TimeoutStartSec = "90s";

@@ -27,6 +27,7 @@
       configuration = assert image.config.services.waagent.enable;
         assert image.config.services.cloud-init.enable;
         assert !image.config.services.openssh.generateHostKeys;
+        assert image.config.systemd.services.factory-host-identity.serviceConfig.StandardOutput == "journal+console";
         assert !image.config.services.openssh.settings.PasswordAuthentication;
         assert !image.config.services.openssh.settings.KbdInteractiveAuthentication;
         assert image.config.services.openssh.settings.PermitRootLogin == "no";
