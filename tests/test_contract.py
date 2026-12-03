@@ -1,0 +1,120 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+artifact = load('artifact', 'scripts/artifact.py')
+trust = load('trust', 'scripts/trust-build.py')
+safety = load('safety', 'scripts/public-safety.py')
+identity = load('identity', 'images/nixos/modules/host-identity.py')
+enroll = load('enroll', 'images/nixos/modules/tailscale-enroll.py')
+publisher = load('publisher', 'scripts/publish-managed-disks.py')
+
+
+class Contract(unittest.TestCase):
+    def test_trust(self):
+        run = dict(repository={'full_name': 'example/factory'}, head_repository={'full_name': 'example/factory'},
+                   head_branch='main', head_sha='abc', event='push', path='.github/workflows/ci.yml',
+                   status='completed', conclusion='success')
+        self.assertTrue(trust.trusted(run, 'example/factory', 'abc'))
+        for field, value in [('head_branch', 'feature'), ('event', 'pull_request'), ('conclusion', 'failure'),
+                             ('path', 'other.yml'), ('head_sha', 'stale'),
+                             ('head_repository', {'full_name': 'fork/factory'})]:
+            with self.subTest(field=field):
+                self.assertFalse(trust.trusted(dict(run, **{field: value}), 'example/factory', 'abc'))
+
+    def test_fixed_vhd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            disk = Path(tmp) / 'os.vhd'
+            footer = bytearray(512)
+            footer[:8] = b'conectix'
+            footer[48:56] = (1024**2).to_bytes(8, 'big')
+            footer[60:64] = (2).to_bytes(4, 'big')
+            disk.write_bytes(bytes(1024**2) + footer)
+            self.assertEqual(artifact.inspect(disk)['virtualBytes'], 1024**2)
+            footer[60:64] = (3).to_bytes(4, 'big')
+            disk.write_bytes(bytes(1024**2) + footer)
+            with self.assertRaises(ValueError):
+                artifact.inspect(disk)
+
+    def test_generated_files(self):
+        for name in ['a/__pycache__/x.pyc', '.env', 'x.vhd', 'evidence/result.json', '.vscode/settings.json',
+                     'build/output.json', 'image.tar.gz', '.pytest_cache/data', '.DS_Store', 'result-boot',
+                     'gallery.bicep.json', 'saved.what-if.json', 'agent.deb']:
+            self.assertTrue(safety.findings(Path(name), b''))
+        self.assertFalse(safety.findings(Path('README.md'), b'# Public documentation'))
+
+    def test_identity_reuses_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            identity.prepare(root, mounted=lambda _: False, log=lambda *a, **k: None)
+            key = root / 'var/lib/factory-host-identity/ssh/ssh_host_ed25519_key'
+            before = key.read_bytes()
+            identity.prepare(root, mounted=lambda _: False, log=lambda *a, **k: None)
+            self.assertEqual(before, key.read_bytes())
+            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+
+    def test_identity_state_backend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            identity.prepare(root, mounted=lambda _: True, log=lambda *a, **k: None)
+            self.assertEqual((root / 'run/factory-host-identity/ssh').resolve(), (root / 'srv/state/identity/ssh').resolve())
+
+    def test_identity_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'srv/state').mkdir(parents=True)
+            (root / 'srv/state/identity').symlink_to(root)
+            with self.assertRaises(ValueError):
+                identity.prepare(root, mounted=lambda _: True)
+
+    def test_no_enrollment_without_tags(self):
+        self.assertIsNone(enroll.settings({'tagsList': []}))
+        with self.assertRaises(ValueError):
+            enroll.settings({'tagsList': [{'name': enroll.SECRET_TAG, 'value': 'https://example.invalid'}]})
+
+    def test_untrusted_vault_url_rejected(self):
+        tags = [dict(name=enroll.SECRET_TAG, value='https://example.invalid/secrets/key'),
+                dict(name=enroll.IDENTITY_TAG, value='00000000-0000-0000-0000-000000000000')]
+        with self.assertRaises(ValueError):
+            enroll.settings(dict(name='test-vm', tagsList=tags))
+
+    def test_access_uri_redaction(self):
+        self.assertNotIn('secret', publisher.redact('https://example.invalid' + '?sig=' + 'secret'))
+
+    def test_publisher_requires_adopter_configuration(self):
+        with self.assertRaises(ValueError):
+            publisher.Publisher({})
+
+    def test_actions_pinned_and_publish_manual_only(self):
+        import re
+        for path in (ROOT / '.github/workflows').glob('*.yml'):
+            text = path.read_text()
+            for action in re.findall(r'uses: ([^\s]+)', text):
+                self.assertRegex(action, r'@[0-9a-f]{40}$')
+            self.assertNotIn('pull_request_target', text)
+        text = (ROOT / '.github/workflows/publish.yml').read_text()
+        self.assertNotIn('pull_request:', text)
+        self.assertIn("vars.IMAGE_FACTORY_PUBLISH_ENABLED == 'true'", text)
+        self.assertIn('environment: image-publish', text)
+
+    def test_local_shell_syntax(self):
+        subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

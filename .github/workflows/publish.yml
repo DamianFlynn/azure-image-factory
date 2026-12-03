@@ -1,0 +1,87 @@
+name: Publish image
+on:
+  workflow_dispatch:
+    inputs:
+      enablePublish:
+        description: Explicitly authorize Azure writes for this reviewed build
+        type: boolean
+        default: false
+      buildRunId:
+        description: Successful CI run of the current main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: image-publication
+  cancel-in-progress: false
+jobs:
+  verify:
+    permissions:
+      contents: read
+      actions: read
+    if: github.ref == 'refs/heads/main' && inputs.enablePublish && vars.IMAGE_FACTORY_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate trusted run before granting OIDC
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.buildRunId }}
+        run: |
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 scripts/trust-build.py "$RUNNER_TEMP/run.json"
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    environment: image-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    env:
+      BUILD_RUN_ID: ${{ inputs.buildRunId }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      IMAGE_RESOURCE_GROUP: ${{ vars.IMAGE_RESOURCE_GROUP }}
+      IMAGE_GALLERY_NAME: ${{ vars.IMAGE_GALLERY_NAME }}
+      IMAGE_DEFINITION_NAME: ${{ vars.IMAGE_DEFINITION_NAME }}
+      IMAGE_LOCATION: ${{ vars.IMAGE_LOCATION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nixos-image
+          run-id: ${{ inputs.buildRunId }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/download
+      - run: python3 scripts/artifact.py verify "$RUNNER_TEMP/download" "$RUNNER_TEMP/verified"
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Import, replicate and remove owned temporary disks
+        run: python3 scripts/publish-managed-disks.py
+      - name: Record immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version "$RUNNER_TEMP/published-manifest.json")
+          gh release create "nixos/$version" --target "$GITHUB_SHA" --title "NixOS $version" --notes "OS-only Gen2 Standard image; consult attached provenance before deploying." "$RUNNER_TEMP/published-manifest.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: publication-status
+          path: |
+            ${{ runner.temp }}/import-status.json
+            ${{ runner.temp }}/published-manifest.json
+          if-no-files-found: ignore
+          retention-days: 7
