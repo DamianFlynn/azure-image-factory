@@ -193,6 +193,15 @@ class Contract(unittest.TestCase):
         self.assertNotIn('az ', shell)
         self.assertNotIn('gh ', shell)
 
+    def test_tutorial_requires_real_console_confirmation(self):
+        runner = load('tutorial_console', 'scripts/run-tutorial.py')
+        for line in ('TUTORIAL_CONSOLE_PASS\n', '>>> TUTORIAL_CONSOLE_PASS',
+                     'In [5]: TUTORIAL_CONSOLE_PASS', '\x1b[32mIn [5]:\x1b[0m TUTORIAL_CONSOLE_PASS'):
+            self.assertTrue(runner.console_confirmed(line), line)
+        for line in ('print("TUTORIAL_CONSOLE_PASS")', 'In [5]: print("TUTORIAL_CONSOLE_PASS")',
+                     'Traceback (most recent call last):', 'not TUTORIAL_CONSOLE_PASS'):
+            self.assertFalse(runner.console_confirmed(line), line)
+
     def test_local_shell_syntax(self):
         subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
 

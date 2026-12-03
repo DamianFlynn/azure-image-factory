@@ -14,6 +14,11 @@ PAGES = ['docs/01-getting-started.md', 'docs/tutorial/02-customize.md']
 PATTERN = re.compile(r'<!-- tutorial: (shell|console|interactive) -->\n```(?:bash|python)\n(.*?)```', re.S)
 
 
+def console_confirmed(line):
+    text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', line).strip()
+    return re.fullmatch(r'(?:(?:In \[\d+\]:|>>>)\s*)*TUTORIAL_CONSOLE_PASS', text) is not None
+
+
 def commands():
     shell, console = [], []
     for name in PAGES:
@@ -52,7 +57,7 @@ if __name__ == '__main__':
         console_pass, traceback, kvm_error = False, False, False
         for line in process.stdout:
             print(line, end='', flush=True)
-            console_pass |= line.rsplit('>>>', 1)[-1].strip() == 'TUTORIAL_CONSOLE_PASS'
+            console_pass |= console_confirmed(line)
             traceback |= 'Traceback (most recent call last):' in line
             kvm_error |= 'Could not access KVM kernel module' in line or 'failed to initialize kvm' in line
         if process.wait() or traceback or kvm_error or not console_pass:
