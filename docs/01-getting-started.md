@@ -62,7 +62,7 @@ test -r /dev/kvm && test -w /dev/kvm
 getfacl -p /dev/kvm
 ```
 
-Expect `nix (Nix) 2.36.0`, then silent successful KVM checks. Nix builds run as separate `nixbld` users: your own KVM access is not enough. The interactive driver runs QEMU as your user instead. This ACL grants virtualization access to both the build group and your explicit user on the disposable builder, without making the device world-writable; `getfacl` shows the resulting grants. Device recreation/reboot can reset it; shared builders need an administrator's persistent device-access policy.
+Expect `nix (Nix) 2.36.0`, then silent successful KVM checks. Nix builds run as separate `nixbld` users: your own KVM access is not enough. This ACL grants virtualization access to the build group and your explicit user on the disposable builder, without making the device world-writable; `getfacl` shows the resulting grants. Device recreation/reboot can reset it; shared builders need an administrator's persistent device-access policy.
 
 In a new terminal, source that profile again if `nix` is not on your PATH. A [flake](02-concepts.md#flake) is the repository's build entry point; enabling flakes lets you run its commands.
 
@@ -133,11 +133,11 @@ nix build --no-update-lock-file .#checks.x86_64-linux.boot.driverInteractive --o
 export QEMU_OPTS='-display none'
 ```
 
-This selects a headless guest; the Python console is your interaction channel.
+This selects a headless guest; the Python console is your interaction channel. On the tested Ubuntu runner, unprivileged interactive QEMU still could not open KVM despite file ACLs, whereas daemon builds could. Run the interactive driver with sudo **only on your disposable, trusted-code builder**, rather than disabling host security controls:
 
 <!-- tutorial: interactive -->
 ```bash
-./result-test-driver/bin/nixos-test-driver --interactive
+sudo env QEMU_OPTS="$QEMU_OPTS" ./result-test-driver/bin/nixos-test-driver --interactive
 ```
 
 At the Python/IPython prompt (`>>>` or `In [1]:`), enter:

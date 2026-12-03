@@ -58,7 +58,7 @@ if __name__ == '__main__':
         for line in process.stdout:
             print(line, end='', flush=True)
             console_pass |= console_confirmed(line)
-            traceback |= 'Traceback (most recent call last):' in line
+            traceback |= 'Traceback (most recent call last)' in line
             kvm_error |= 'Could not access KVM kernel module' in line or 'failed to initialize kvm' in line
         if process.wait() or traceback or kvm_error or not console_pass:
             raise SystemExit('Tutorial failed: shell/KVM error, interactive exception or missing guest confirmation')
