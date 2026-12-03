@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### First-image tutorial
+
+- Replace the audit-first front door with build, customize, publish and deploy paths for Azure engineers new to NixOS.
+- Add exact Linux/Nix commands, VHD inspection, headless interactive QEMU guidance, expected output and a short Nix vocabulary primer.
+- Add worked site profiles and a clean-runner docs-execution job that runs the marked tutorial commands, evaluates the examples and builds their combined image; check the daemon build users' KVM access, not only the operator's.
+- Add a compiled deny-inbound/explicit-outbound sample network, staged VM/login instructions and day-two command recipes; retain the boundary between compiled guidance and actual Azure qualification.
+
 ### Public adopter verification
 
 - Clarify that the public repository distributes source, not a shared gallery image, private qualification release or inherited Azure publisher; forks/imports configure their own targets.

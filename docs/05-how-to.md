@@ -1,15 +1,55 @@
-# How-to guides
+# Day two: release, roll back and clean up
+
+Use the variables from the [publishing tutorial](tutorial/03-publish.md). These recipes are operator instructions, not automatic fleet management.
 
 ## Cut a version
 
-Review a main commit, choose an unused `major.minor.patch`, and run CI manually with `version`. All jobs must pass. Check source, lock hash, OS-only fixed-VHD shape and image digest in the artifact. Publish within three days using that run ID through the protected environment and both opt-ins. The source must still equal current main; rebuild after any intervening merge. Never overwrite a gallery version or reuse a version number for a different source. GitHub reruns keep the chosen version; they are not new releases. Use a major/minor bump for contract changes and a patch for compatible image changes; while 0.x, a breaking contract bumps minor.
+1. Merge your tested change and choose an unused numeric version, for example `0.1.1`.
+2. Build main:
+
+```bash
+export VERSION='0.1.1'
+gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f version="$VERSION"
+gh run list --repo "$REPOSITORY" --workflow ci.yml --branch main --event workflow_dispatch --limit 3
+```
+
+3. Wait for all five checks, inspect the manifest and record the successful run ID.
+4. Open the gate and publish that run within three days:
+
+```bash
+export BUILD_RUN_ID='<reviewed-successful-current-main-run-ID>'
+gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --repo "$REPOSITORY" --body true
+gh workflow run publish.yml --repo "$REPOSITORY" --ref main -f enablePublish=true -f buildRunId="$BUILD_RUN_ID"
+```
+
+Expect a new immutable version and `nixos/0.1.1` release. Rebuild if main moved; do not overwrite a version or use a workflow rerun as a new release. Use patch numbers for compatible changes, minor numbers for breaking changes while 0.x. Repeat the [independent confirmation](tutorial/03-publish.md#11-confirm-the-result-independently) before promoting consumers.
 
 ## Add another image definition
 
-1. Add an independent definition under `images/<name>/` with its own locked inputs, builder, manifest schema and hosted tests; changing an image-definition label does not magically build Ubuntu or Windows.
-2. Add a separate pinned AVM image-definition module to `infra/gallery.bicep`, with its correct OS/generation/architecture/security contract and a separately scoped version assignment. Keep module deployment names distinct. Review Marketplace plan/licence obligations if relevant.
-3. Add no-auth CI jobs/artifact names and a corresponding explicit publisher verification contract. The current publisher intentionally accepts **only one Linux V2 generalized OS VHD**; don't weaken its checks to sneak in a different disk format or data disk.
-4. Review the infrastructure preview, update reference/architecture/ADRs and qualify real boot in a disposable target before advertising the new image.
+For a second **NixOS profile with the same Linux x64 V2 Standard OS-only contract**, use another definition name in the same gallery. For example, keep your old definition while starting `nixos-tools`:
+
+```bash
+export DEFINITION='nixos-tools'
+az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
+  --name second-definition-review --template-file infra/gallery.bicep \
+  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
+  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER"
+```
+
+Review the new definition and its narrow version-writer role/assignment. This reuses the gallery, publisher and upload role; do not accept unrelated changes. Apply to the existing bootstrap stack:
+
+```bash
+az stack group create --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
+  --name image-bootstrap --template-file infra/gallery.bicep \
+  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
+  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER" \
+  --action-on-unmanage detachAll --deny-settings-mode none --yes
+gh variable set IMAGE_DEFINITION_NAME --repo "$REPOSITORY" --body "$DEFINITION"
+```
+
+The previous definition and its role resources are **detached and retained**, not deleted, because this single-definition stack now inventories the new one. Record both inventories; do not mistake the stack for a multi-definition reconciler. Build the desired site profile on main, then cut/publish a version using the recipe above. Expect the new definition ID in the published manifest. Switching the repository variable changes the publication destination, not the operating system being built.
+
+A different OS, architecture or disk contract needs a separate builder, tests and publisher validation; these commands do not turn this factory into a Windows/Ubuntu builder. This second-definition update is guidance, not an exercised Azure qualification.
 
 ## Update nixpkgs or public modules
 
@@ -17,7 +57,25 @@ Change the full revision in `flake.nix` after reviewing public upstream changes,
 
 ## Roll back a consumer
 
-Select a previously qualified exact version ID with the compatible state contract. Snapshot/backup the persistent disk; stop workloads; replace the VM/OS disk through the consumer's deployment code, keeping the state disk and recovery route. Verify the served SSH identity, hostname and agent after replacement. Never mutate the old gallery version. A rollback to a version predating a state schema migration may be unsafe even though its OS boots. Keep a separately tested data restore path.
+Use a previously qualified **exact** image-version ID. The safest first exercise is side-by-side: prepare a new NIC using the [VM guide](04-consuming.md#3-supply-a-nic-with-working-outbound-access), then create a new VM from the older image:
+
+```bash
+export PREVIOUS_IMAGE_VERSION_ID='<previous-qualified-version-ID>'
+export ROLLBACK_VM='<new-rollback-VM-name>'
+export ROLLBACK_NIC_ID='<new-NIC-in-your-consumer-group>'
+az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$CONSUMER_GROUP" \
+  --name rollback-review --template-file examples/consumer.bicep \
+  --parameters imageVersionId="$PREVIOUS_IMAGE_VERSION_ID" networkInterfaceId="$ROLLBACK_NIC_ID" \
+  name="$ROLLBACK_VM" location="$LOCATION" vmSize="$VM_SIZE" sshPublicKey="$SSH_PUBLIC_KEY"
+az deployment group create --subscription "$SUBSCRIPTION" --resource-group "$CONSUMER_GROUP" \
+  --name rollback-vm --template-file examples/consumer.bicep \
+  --parameters imageVersionId="$PREVIOUS_IMAGE_VERSION_ID" networkInterfaceId="$ROLLBACK_NIC_ID" \
+  name="$ROLLBACK_VM" location="$LOCATION" vmSize="$VM_SIZE" sshPublicKey="$SSH_PUBLIC_KEY"
+```
+
+Review the preview before the apply. Expect a new OS disk, not a mutation of either gallery version. Validate the agent, login and workloads before switching traffic or removing the original VM. A new OS-only VM has new SSH host keys.
+
+For stateful rollback, snapshot/backup and stop writers first; preserve the data disk and its recovery route. Do not attach the same live identity/data to two running hosts. The minimal example does not automate that migration, and old software may not understand a newer state schema. A data restore rehearsal is still your responsibility.
 
 ## Rotate the publishing identity
 
@@ -39,4 +97,33 @@ Set `imageFactory.docker.enable = true`. This grants the administrator root-equi
 
 ## Tear down safely
 
-Disable publishing and remove/disable the FIC first. Inventory versions, references and retained upload disks; consumers can depend on old versions in other groups/subscriptions. Back up or export what is needed and remove consumers before deleting required versions. Revoke any residual managed-disk access, then delete only confirmed factory-owned unattached temporary disks. Separately approve gallery/version deletion, UAMI/RBAC/custom-role cleanup and group deletion. An incremental Bicep deployment does not remove omitted resources. No teardown script, deletion cascade, cost-free retention or automatic rollback is supplied. Never delete the group to fix a partial publish without checking every resource and consumer.
+1. Close publication and inventory both groups:
+
+```bash
+gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --repo "$REPOSITORY" --body false
+az resource list --subscription "$SUBSCRIPTION" --resource-group "$CONSUMER_GROUP" -o table
+az resource list --subscription "$SUBSCRIPTION" --resource-group "$GROUP" -o table
+az role definition list --subscription "$SUBSCRIPTION" --custom-role-only true \
+  --query '[].{name:roleName,id:id,scopes:assignableScopes}' -o json
+```
+
+2. Back up anything needed and check all gallery consumers, including other groups/subscriptions. Record the factory's exact custom-role IDs for later cleanup. An interrupted upload may need its access revoked; use [publication recovery](06-operations.md#publication-failures-and-retained-cost), not a broad disk deletion.
+3. Only after explicit approval to delete **everything in these two dedicated groups**, remove federation and the groups:
+
+```bash
+az identity federated-credential delete --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
+  --identity-name "$IDENTITY" --name github-image-publish --yes
+az group delete --subscription "$SUBSCRIPTION" --name "$CONSUMER_GROUP" --yes
+az group delete --subscription "$SUBSCRIPTION" --name "$GROUP" --yes
+az group exists --subscription "$SUBSCRIPTION" --name "$CONSUMER_GROUP"
+az group exists --subscription "$SUBSCRIPTION" --name "$GROUP"
+```
+
+Expect both existence checks to return `false`. Deleting a VM alone retains its detached OS disk/NIC; deleting a `detachAll` stack alone also leaves billable resources. Deallocation stops compute billing, not disk/gallery/public-IP billing.
+4. Have your administrator verify the recorded custom roles and assignments are gone. Delete only a confirmed unused factory role if the provider retained it:
+
+```bash
+az role definition delete --subscription "$SUBSCRIPTION" --name '<confirmed-unused-factory-role-UUID>'
+```
+
+Do not use a partial publish failure as permission to tear down a group. None of these deletion commands were executed as part of the tutorial rewrite.

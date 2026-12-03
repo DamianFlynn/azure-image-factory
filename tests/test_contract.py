@@ -175,6 +175,33 @@ class Contract(unittest.TestCase):
                     slugs = [re.sub(r'[^\w\s-]', '', h.lower()).replace(' ', '-') for h in headings]
                     self.assertIn(fragment, slugs, (str(path), dest))
 
+    def test_tutorial_commands_are_executable_documentation(self):
+        import re
+        runner = load('tutorial', 'scripts/run-tutorial.py')
+        shell, console = runner.commands()
+        self.assertIn('nix build --no-update-lock-file .#default -L', shell)
+        self.assertIn('machine.wait_for_unit', console)
+        for name in runner.PAGES:
+            text = (ROOT / name).read_text()
+            marked = runner.PATTERN.findall(text)
+            for language, body in re.findall(r'```(bash|python)\n(.*?)```', text, re.S):
+                kinds = ('shell', 'interactive') if language == 'bash' else ('console',)
+                self.assertTrue(any((kind, body) in marked for kind in kinds), (name, body))
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('  docs-execution:', workflow)
+        self.assertIn('python3 -B scripts/run-tutorial.py', workflow)
+        self.assertNotIn('az ', shell)
+        self.assertNotIn('gh ', shell)
+
+    def test_tutorial_requires_real_console_confirmation(self):
+        runner = load('tutorial_console', 'scripts/run-tutorial.py')
+        for line in ('TUTORIAL_CONSOLE_PASS\n', '>>> TUTORIAL_CONSOLE_PASS',
+                     'In [5]: TUTORIAL_CONSOLE_PASS', '\x1b[32mIn [5]:\x1b[0m TUTORIAL_CONSOLE_PASS'):
+            self.assertTrue(runner.console_confirmed(line), line)
+        for line in ('print("TUTORIAL_CONSOLE_PASS")', 'In [5]: print("TUTORIAL_CONSOLE_PASS")',
+                     'Traceback (most recent call last):', 'not TUTORIAL_CONSOLE_PASS'):
+            self.assertFalse(runner.console_confirmed(line), line)
+
     def test_local_shell_syntax(self):
         subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
 

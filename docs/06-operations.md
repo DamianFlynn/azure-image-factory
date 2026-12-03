@@ -4,6 +4,8 @@
 
 CI runs without Azure credentials on pushes to main, PRs (including forks under GitHub approval policy) and manual dispatch. The offline job runs Python contracts, the tracked-file safety guard, shell checks and public AVM Bicep compilation. The configuration job evaluates the locked image contract. The boot job uses hosted QEMU/KVM to prove identity selection, fallback reboot reuse, seeded labelled-state reboot, SSH policy, noninteractive shell cleanliness, optional Docker startup/backend selection and the firewall guard's presence. The VHD job builds the production default image, validates its fixed footer/type/alignment, records hashes and uploads a short-lived artifact.
 
+The `docs-execution` job installs Nix on a fresh Ubuntu runner and follows the marked build/customization commands directly from the tutorial. It makes a clean clone of the exact source under test, builds/inspects the default VHD, runs the test and interactive QEMU driver, evaluates every site example and builds the combined profile. It does not publish an artifact as a substitute for the provenance-producing VHD job or touch Azure. See [the executable tutorial](01-getting-started.md#how-these-instructions-are-checked).
+
 The hosted boot test disables Azure cloud-init and the agent runtime because QEMU has no Azure endpoint. Consequently it **does not prove** Azure admin injection, IMDS/OVF hostname, agent readiness, live Key Vault/Tailscale enrollment, real overlay packet filtering, Azure import/replication or production-profile boot. Optional Tailscale behavior has offline settings validation but not a live-tailnet test; Docker's complete network/replacement contract needs additional acceptance testing. The README status and exact CI run are the source for completed evidence, not the mere existence of a test file.
 
 Earlier related images were published as 0.1.7–0.1.11; 0.1.11 had verified real boot/redeploy with retained SSH identity and agent readiness. Login refinements, operator tools and Docker had entered the reviewed source snapshot for the next image. This public foundation and nixpkgs pin are new: **do not claim those historical Azure results for this edition**. No public image version is tagged merely by preparing this repository.
@@ -29,6 +31,12 @@ The maintainer followed the adopter bootstrap/build/publication path in a privat
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| `nix: command not found` after installation or in a new shell | The Nix profile is not on this shell's PATH | Source `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh`, as in the build tutorial. |
+| `experimental Nix feature 'flakes' is disabled` | The client has not enabled the new command/flake interface | Add `experimental-features = nix-command flakes` to your user Nix configuration and reopen/source the shell. |
+| `path ... does not exist` after adding a module or public key | Git-backed flakes omit untracked files | Use `git add -N <your-new-public-file>` or stage it normally, then re-evaluate. Never add private keys. |
+| Build asks for `x86_64-linux`, or KVM is unavailable | The builder is Darwin/ARM, or the Linux VM has no nested virtualization/access | Use Actions or an x86_64 Linux builder with readable/writable `/dev/kvm`. WSL2/remote-builder setup is not qualified here. |
+| Your KVM check passes, but Nix logs `Could not access KVM kernel module: Permission denied` or uses slow TCG emulation | The multi-user daemon's `nixbld` users lack device access | Apply the user/build-group ACL from the Linux tutorial and verify both your user and `nixbld1`. Unprivileged interactive QEMU on the tested hosted image still failed despite ACLs; use the documented sudo driver on the disposable trusted builder rather than disabling host security. Do not equate file-mode checks with a successful KVM open. Shared hosts need an administrator's device policy. |
+| You changed `site.nix` but the running VM is unchanged | Building and deploying are separate operations | Build a new version, publish it, then replace/deploy the VM using its new exact image-version ID. |
 | `DeploymentActive` immediately inside a bootstrap deployment | A nested module reused its still-running parent deployment name | Give parent and child distinct names; this template derives child suffixes. Waiting and retrying an identical collision does not fix it. |
 | Bootstrap what-if marks an assignment `Unsupported` | A generated role-assignment name depends on a new identity's runtime principal ID, so ARM cannot resolve its resource ID | Derive the assignment name from the known target scope, role ID and identity resource ID/name, not principal ID. This template supplies an explicit stable name. If only assignment properties remain unresolved, independently review exact identity/role/scope and seek approval under your change policy; `Unsupported` is not proof of Create. Never dismiss unrelated Unsupported, Modify or Delete entries. |
 | Gallery creation asks for `Microsoft.Compute/SIGSharing` registration although private RBAC was intended | Sending an unnecessary explicit `sharingProfile` can activate the sharing-feature dependency | Omit the optional profile for ordinary RBAC-only behavior; do not broaden sharing or register a feature reflexively. Review partial resources before recovery. |
@@ -55,6 +63,19 @@ Read `publication-status/import-status.json`: it records intent, confirmed creat
 If Azure imported successfully but cleanup or GitHub release failed, inspect the existing version and stored `published-manifest.json`; do not rerun creation with the same version. After operator review, finish cleanup and attach the verified manifest to the matching immutable GitHub release without rebuilding/overwriting the image. A retry as a **new** version is a different image release, not repair of history. Do not delete a gallery version already consumed by a VM to make the workflow green.
 
 If OIDC fails, inspect exact issuer/audience/environment subject, immutable-subject settings, branch protections and identity **client** ID. Do not add a client secret or trust PRs. If authorization fails, compare the failed provider operation with the two intended roles before proposing any change. Never grant subscription Contributor/Owner to “see if it works”.
+
+## Tutorial versus Azure qualification
+
+The build and customization chapters are rehearsed from clean source by `docs-execution`; their marked commands are executable documentation, not just syntax examples. The Azure chapters are reconciled instructions, not new Azure operations during the rewrite:
+
+| Tutorial path | What was actually exercised / what differs |
+| --- | --- |
+| Gallery bootstrap, OIDC, managed-disk publication | Same resource-group preview, parameterized bootstrap stack, API-derived subject, opt-ins and reviewed-run publication route as qualification; your names, repository identity and permissions must be your own. The first publication also found/fixed hosted-runner space constraints. |
+| Native consumer and sample network | Compiled in CI, not applied as these files. Qualification used an adopter-managed published pattern, explicit outbound, deny-inbound and a separate shutdown schedule. The tutorial now separates consumer and publisher groups; the isolated proof used one approved qualification group. |
+| SSH and guest commands | Instructions for your acceptance, not executed in the no-login Azure proof. Initial host-key trust requires your own trusted management/recovery channel. |
+| Rollback, second definition, teardown | Recipes requiring preview, backups and approval; not Azure-tested by the tutorial job or executed during the rewrite. |
+
+A reader still needs their organisation's Azure permissions/provider readiness, supported GitHub environment protections, network/IP choices, trusted initial host-key channel and any real secret-store/tailnet setup. The guide does not automate those decisions, state migration or production acceptance.
 
 ## Known limitations
 

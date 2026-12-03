@@ -35,6 +35,12 @@ nix build --no-update-lock-file .#default -L
 
 Bicep compilation requires access only to the public registry, not Azure login. CI compiles `infra/gallery.bicep` and the consumer example. Do not equate compilation with a successful Azure deployment. Tests must cover hostile inputs and failure recovery, not only the happy path. Never make a test implicitly deploy Azure resources or call a live vault/tailnet.
 
+## Documentation execution
+
+`docs-execution` follows the Linux build and customization tutorial from a fresh clone on Ubuntu 24.04 with KVM. Keep Bash blocks in those two chapters marked `<!-- tutorial: shell -->`; mark the interactive invocation `<!-- tutorial: interactive -->` and its Python input `<!-- tutorial: console -->`. The offline test rejects unmarked executable blocks. The runner executes their literal text, including Nix installation, and supplies the shown Python input to the interactive VM driver. It does not need Azure credentials or OIDC.
+
+When changing the tutorial, read the job log as a newcomer would: did the commands actually produce the promised output? Keep expected output next to each action. Never call Azure from the executable tutorial; publishing/deployment instructions retain their explicitly separate qualification scope.
+
 ## Documentation and review discipline
 
 Update the numbered page that owns the changed concept; keep README short. Exact flow, sequence and identity diagrams are Mermaid text and must be checked against code after any workflow/service-order change. Generated artwork is conceptual, not security evidence. New hard-to-reverse decisions get a numbered ADR from the template and an index entry. Do not silently rewrite accepted decisions; supersede them.

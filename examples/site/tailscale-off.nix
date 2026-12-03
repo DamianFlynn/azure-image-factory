@@ -1,0 +1,1 @@
+{ ... }: { imageFactory.tailscale.enable = false; }

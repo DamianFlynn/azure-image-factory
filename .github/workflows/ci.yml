@@ -31,6 +31,20 @@ jobs:
           az bicep build --file infra/resource-group.bicep --outfile "$RUNNER_TEMP/resource-group.json"
           az bicep build --file infra/gallery.bicep --outfile "$RUNNER_TEMP/gallery.json"
           az bicep build --file examples/consumer.bicep --outfile "$RUNNER_TEMP/consumer.json"
+          az bicep build --file examples/consumer-network.bicep --outfile "$RUNNER_TEMP/consumer-network.json"
+  docs-execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reclaim disposable runner SDK storage
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - name: Follow the published Linux tutorial from a fresh clone
+        run: python3 -B scripts/run-tutorial.py
   nix:
     strategy:
       fail-fast: false

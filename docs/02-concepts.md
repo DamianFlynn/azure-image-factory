@@ -1,4 +1,32 @@
-# Concepts and ownership
+# Nix and NixOS in plain language
+
+## Nix versus NixOS
+
+**Nix** is the build tool and package manager you install on a Linux builder. **NixOS** is the Linux operating system it assembles into your image from configuration files; your builder does not need to run NixOS.
+
+## Flake
+
+A flake is a project with a `flake.nix` entry point describing inputs and outputs. In `nix build .#default`, `.` means this project and `default` selects its Azure VHD output.
+
+## Lock file
+
+`flake.lock` records exact input revisions and content hashes, much like a dependency lock file in other ecosystems. Normal builds use that file unchanged; updating dependencies is a separate reviewed change.
+
+## Module
+
+A NixOS module supplies settings such as packages, users and services. The module system combines them, checks types and builds the resulting operating system; `site.nix` is your small module on top of the factory defaults.
+
+## Closure
+
+A closure is an output plus all the software and configuration it depends on, stored under `/nix/store`. The system closure is what is installed into the disk; the VHD adds its partitions, filesystem and boot configuration around it.
+
+## Generation
+
+A generation is a saved NixOS system configuration that can be selected at boot or during an in-place switch. This factory's normal release/rollback unit is instead an **immutable gallery image version** and a newly deployed OS disk; it does not manage in-place generations across your fleet.
+
+## Build versus deployment
+
+`nix build` creates an image on the builder, not in Azure. Publishing imports that disk into a gallery; deploying a VM chooses an exact gallery version and supplies its administrator public key and network.
 
 ## An image is not an environment
 
