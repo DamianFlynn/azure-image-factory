@@ -5,7 +5,7 @@
 ### Adopter-path corrections
 
 - Send only static identity-selection/readiness events to both journal and serial console, with a configuration assertion.
-- Reclaim disposable publish-runner SDK storage and check free space before expanding a fixed VHD; add a boundary regression test.
+- Reclaim disposable publish-runner SDK storage, reconstruct zero regions sparsely and budget nonzero allocation with a reserve; preserve full logical fixed-VHD/hash validation and test low-space reconstruction.
 
 - Give role assignments preview-evaluable deterministic names using known resource IDs, not runtime principal IDs.
 - Explain the OIDC API's immutable subject prefix and reuse of an already authenticated isolated CLI context.

@@ -51,10 +51,11 @@ def create(directory, version):
     (directory / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
-def require_space(destination, expected_bytes):
-    # Decompression writes a full fixed VHD, including zero-filled regions.
-    if shutil.disk_usage(destination.parent).free < expected_bytes + 256 * 1024**2:
-        raise ValueError('Insufficient free space for VHD verification; reclaim disposable runner SDK storage or use a larger runner')
+def require_space(destination, allocation_bytes):
+    free = shutil.disk_usage(destination.parent).free
+    required = allocation_bytes + 256 * 1024**2
+    if free < required:
+        raise ValueError(f'Insufficient free space for VHD data allocation: {free} free, {required} required')
 
 
 def verify(directory, destination):
@@ -66,7 +67,7 @@ def verify(directory, destination):
     disk, = manifest['disks']
     if disk['file'] != 'os.vhd' or not 512 < disk['bytes'] <= 64 * 1024**3 + 512:
         raise ValueError('Invalid disk contract')
-    require_space(destination, disk['bytes'])
+    require_space(destination, 0)
     destination.mkdir(parents=True, exist_ok=False)
     with gzip.open(directory / 'os.vhd.gz', 'rb') as source, (destination / 'os.vhd').open('wb') as target:
         count = 0
@@ -74,7 +75,14 @@ def verify(directory, destination):
             count += len(chunk)
             if count > disk['bytes']:
                 raise ValueError('Decompressed artifact too large')
-            target.write(chunk)
+            # Filesystem holes read as zeros; this remains a fixed-format VHD,
+            # not a dynamic VHD. Hash and footer checks cover ALL logical bytes.
+            if chunk.strip(b'\0'):
+                require_space(destination, len(chunk))
+                target.write(chunk)
+            else:
+                target.seek(len(chunk), os.SEEK_CUR)
+        target.truncate(count)
     if inspect(destination / 'os.vhd') != disk:
         raise ValueError('VHD digest/shape differs')
     shutil.copyfile(directory / 'manifest.json', destination / 'manifest.json')

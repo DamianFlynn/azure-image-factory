@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -94,8 +95,17 @@ class Publication(unittest.TestCase):
             with gzip.open(download / 'os.vhd.gz', 'wb') as stream:
                 stream.write(disk.read_bytes())
             env = dict(GITHUB_REPOSITORY='example/factory', GITHUB_SHA='abc', BUILD_RUN_ID='1')
-            with patch.dict(os.environ, env):
+            # Free space can be below logical VHD length: zero regions must
+            # become holes while source/hash/footer verification stays strict.
+            with patch.dict(os.environ, env), patch.object(artifact.shutil, 'disk_usage') as usage:
+                usage.return_value.free = 256 * 1024**2 + 4096
                 artifact.verify(download, root / 'verified')
+                restored = root / 'verified/os.vhd'
+                self.assertEqual(restored.read_bytes(), disk.read_bytes())
+                # Physical sparsity is a Linux hosted-runner contract; some
+                # developer filesystems eagerly allocate small seek gaps.
+                if sys.platform.startswith('linux') and hasattr(restored.stat(), 'st_blocks'):
+                    self.assertLess(restored.stat().st_blocks * 512, restored.stat().st_size)
                 metadata['commit'] = 'fork-commit'
                 (download / 'manifest.json').write_text(json.dumps(metadata))
                 with self.assertRaises(ValueError):
