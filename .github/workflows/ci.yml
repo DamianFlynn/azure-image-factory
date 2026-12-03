@@ -28,6 +28,7 @@ jobs:
       - run: bash -n images/nixos/build.sh && git diff --check
       - name: Compile public AVM infrastructure without Azure access
         run: |
+          az bicep build --file infra/resource-group.bicep --outfile "$RUNNER_TEMP/resource-group.json"
           az bicep build --file infra/gallery.bicep --outfile "$RUNNER_TEMP/gallery.json"
           az bicep build --file examples/consumer.bicep --outfile "$RUNNER_TEMP/consumer.json"
   nix:

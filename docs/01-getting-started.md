@@ -26,6 +26,8 @@ gh api "repos/$REPOSITORY/actions/oidc/customization/sub"
 gh api "repos/$REPOSITORY" --jq '{ownerId: .owner.id, repositoryId: .id}'
 ```
 
+The response can include `use_immutable_subject` and `sub_claim_prefix`. When using the default template, append `:environment:image-publish` to the returned `sub_claim_prefix`; this is safer than reconstructing numeric identities by hand. Check `use_default` before using that rule: custom `include_claim_keys` templates need their own exact evaluation. Treat a missing prefix as a reason to verify the current API/documentation, not to guess.
+
 Do **not** blindly assume a name-only subject. With classic defaults and this environment it is `repo:<owner>/<repository>:environment:image-publish`; with immutable subjects it includes the owner/repository numeric identities, for example `repo:<owner>@<owner-id>/<repository>@<repository-id>:environment:image-publish`. Custom subject templates may differ. Follow [GitHub's current subject documentation](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) and have an administrator verify the exact value. Trust **only** the environment subject in the FIC, not a PR subject or a second ungated branch subject. The environment restricts branch access because an environment subject alone does not encode `main`.
 
 ## 3. Bootstrap your infrastructure (operator action)
@@ -41,8 +43,17 @@ export GALLERY='<your-gallery-name>'
 export DEFINITION='<your-image-definition-name>'
 export IDENTITY='<your-publish-identity-name>'
 export OIDC_SUBJECT='<verified-environment-subject>'
-az login --tenant "$TENANT"
+# Only if no approved authenticated CLI context is already available:
+# az login --tenant "$TENANT"
+# With an existing isolated context, set AZURE_CONFIG_DIR for every command;
+# do not change its default subscription. Verify BOTH returned identities.
 az account show --subscription "$SUBSCRIPTION" --query '{subscription:id,tenant:tenantId}'
+# Preview the group itself before creating it; confirm the name is unused.
+az group exists --subscription "$SUBSCRIPTION" --name "$GROUP"
+az deployment sub what-if --subscription "$SUBSCRIPTION" --location "$LOCATION" \
+  --name image-group-review --template-file infra/resource-group.bicep \
+  --parameters name="$GROUP" location="$LOCATION"
+# Proceed only after reviewing the creates-only group preview.
 az group create --subscription "$SUBSCRIPTION" --name "$GROUP" --location "$LOCATION"
 az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
   --name image-bootstrap-review --template-file infra/gallery.bicep \
@@ -50,11 +61,21 @@ az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GR
   publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher='<your-publisher-label>'
 ```
 
-Review creates, policy, scope and both role definitions. If accepted, repeat the deployment with **`create` instead of `what-if`** and `--name image-bootstrap-apply`. Nested deployment names are derived with distinct suffixes, so the parent name is never reused. Wait for success; on partial failure inventory the group and repair only after review, never blindly delete or broaden roles. No storage account or account key is needed.
+Review creates, policy, scope and both role definitions. If accepted, use a group-scoped deployment stack so the bootstrap has an explicit resource inventory:
+
+```sh
+az stack group create --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
+  --name image-bootstrap --template-file infra/gallery.bicep \
+  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
+  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher='<your-publisher-label>' \
+  --action-on-unmanage detachAll --deny-settings-mode none --yes
+```
+
+`detachAll` deliberately does not delete resources omitted by a future update or by stack removal. Stack removal is **not** teardown. An ordinary incremental group deployment is an alternative if your change process manages inventory elsewhere; use `create` instead of `what-if` and a distinct apply name. Nested deployment names have distinct suffixes. Wait for success; on partial failure inventory the group and repair only after review, never blindly delete or broaden roles. No storage account or account key is needed.
 
 The template creates the user-assigned identity, FIC, gallery, generalized Linux x64 V2 Standard definition, two custom roles and their assignments. It does not create VM infrastructure or publish a version. Module telemetry is disabled. Normal RBAC-only gallery behavior needs no optional sharing profile.
 
-Read outputs from `az deployment group show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" --name image-bootstrap-apply --query properties.outputs`. Verify:
+Read stack outputs using `az stack group show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" --name image-bootstrap --query outputs`. With the alternative ordinary deployment, use `az deployment group show ... --query properties.outputs` and its actual deployment name. Verify:
 
 - Publisher **version role**: definition-scoped, exactly read image/read version/write version; no delete or role management.
 - Publisher **upload role**: group-scoped, exactly disk read/write/delete/beginGetAccess/endGetAccess. This includes all disks in the group and issuance of disk-specific write SAS; it is not a name-prefix sandbox.

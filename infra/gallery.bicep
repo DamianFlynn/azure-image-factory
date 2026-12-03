@@ -80,6 +80,7 @@ module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = {
     tags: tags
     enableTelemetry: false
     roleAssignments: [{
+      name: guid(resourceId('Microsoft.Compute/galleries/images', galleryName, imageDefinitionName), versionRole.id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', publishIdentityName))
       principalId: publisher.outputs.principalId
       principalType: 'ServicePrincipal'
       roleDefinitionIdOrName: versionRole.id

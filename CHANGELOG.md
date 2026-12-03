@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Adopter-path corrections
+
+- Give role assignments preview-evaluable deterministic names using known resource IDs, not runtime principal IDs.
+- Explain the OIDC API's immutable subject prefix and reuse of an already authenticated isolated CLI context.
+- Preview the new resource group before creation and document inventory-managed bootstrap with a nondeleting deployment stack.
+
 ### Added
 
 - Fresh public NixOS Azure Gen2 foundation with an independently locked NixOS 26.05 input, key-only access, one persistent identity selector and interactive login tools.
