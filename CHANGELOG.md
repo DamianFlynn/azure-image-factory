@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Public adopter verification
+
+- Clarify that the public repository distributes source, not a shared gallery image, private qualification release or inherited Azure publisher; forks/imports configure their own targets.
+- Replace a stale architecture statement denying the completed bounded Azure boot proof with its precise evidence boundary.
+- Point to the separate public community Azure agents project without adding a flake input, bundled agent or support/protection claim.
+
 ### Qualification evidence
 
 - Private isolated qualification of source `8777c91acda1e7dd117e37d3b45a63b911ec9618`, version 0.1.0, on 2026-12-03: managed-disk import/replication, immutable provenance release, one Azure first boot and guest-agent Ready; VM deallocated after no-login evidence.

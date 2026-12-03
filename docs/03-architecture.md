@@ -21,7 +21,7 @@ flowchart LR
 
 Only x86_64 Linux Gen2, generalized OS, 32-GiB disk and Standard security are supplied. Secure Boot/Trusted Launch and accelerated networking are not qualified. The pin is a specific NixOS 26.05 revision chosen from its public maintained branch at publication preparation, not inherited from a prior binary. GitHub-hosted Linux runners must support KVM and have enough space. Package outputs are fetched from the public Nix cache or built; reproducible **inputs** are claimed, not byte-identical independently built VHD filesystems.
 
-NixOS is not on Microsoft's supported Azure Linux distribution list. Standard upstream cloud-init and Azure Linux agent are present; extra community monitoring/security-agent integration is intentionally absent until it can depend only on a public reviewed module. No private flake URL is part of the dependency graph.
+NixOS is not on Microsoft's supported Azure Linux distribution list. Standard upstream cloud-init and Azure Linux agent are present; extra community monitoring/security agents are intentionally not integrated. A [separate public community project](05-how-to.md#community-agent-project-separate-and-optional) is available for independent evaluation, not included in this dependency graph.
 
 ## 3. Solution strategy
 
@@ -114,7 +114,7 @@ The [ADR index](adrs/00-index.md) records the source-of-truth model, fresh publi
 
 ## 10. Risks and technical debt
 
-No Azure boot of this public binary has been performed. Hosted VM tests do not emulate Azure IMDS/OVF/agent readiness, live Key Vault enrollment, NSG behavior or gallery service authorization. Optional profile combinations need further hosted/end-to-end coverage. GitHub runner/tool versions and public AVM modules are external dependencies. The release step is not transactionally coupled to Azure import. Cleanup on process cancellation or a lost create response may need an operator. No automated fleet upgrades, backup or teardown is supplied.
+The [bounded Azure qualification](06-operations.md#azure-qualification--2026-12-03) proved managed-disk import, one first boot and guest-agent Ready for its recorded exact source; it did not prove Azure login-level, reboot/replacement or optional-profile acceptance. Hosted VM tests do not emulate Azure IMDS/OVF/agent readiness, live Key Vault enrollment, NSG behavior or gallery service authorization. Optional profile combinations need further hosted/end-to-end coverage. GitHub runner/tool versions and public AVM modules are external dependencies. The release step is not transactionally coupled to Azure import. Cleanup on process cancellation or a lost create response may need an operator. No automated fleet upgrades, backup or teardown is supplied.
 
 ## 11. Glossary
 

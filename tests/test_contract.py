@@ -121,6 +121,31 @@ class Contract(unittest.TestCase):
         self.assertIn("vars.IMAGE_FACTORY_PUBLISH_ENABLED == 'true'", text)
         self.assertIn('environment: image-publish', text)
 
+    def test_fork_pr_cannot_reach_publication(self):
+        run = dict(repository={'full_name': 'example/factory'},
+                   head_repository={'full_name': 'contributor/factory'},
+                   head_branch='main', head_sha='abc', path='.github/workflows/ci.yml',
+                   status='completed', conclusion='success')
+        for event in ('pull_request', 'pull_request_target', 'workflow_dispatch'):
+            self.assertFalse(trust.trusted(dict(run, event=event), 'example/factory', 'abc'))
+        workflow = (ROOT / '.github/workflows/publish.yml').read_text()
+        trigger = workflow.split('permissions:', 1)[0]
+        self.assertIn('workflow_dispatch:', trigger)
+        for forbidden in ('pull_request', 'workflow_run', 'workflow_call'):
+            self.assertNotIn(forbidden, trigger)
+        verify = workflow.split('  verify:', 1)[1].split('  publish:', 1)[0]
+        for gate in ("github.ref == 'refs/heads/main'", 'inputs.enablePublish',
+                     "vars.IMAGE_FACTORY_PUBLISH_ENABLED == 'true'"):
+            self.assertIn(gate, verify)
+        self.assertNotIn('id-token: write', verify)
+        ci = (ROOT / '.github/workflows/ci.yml').read_text()
+        for forbidden in ('id-token: write', 'secrets: inherit', 'publish.yml'):
+            self.assertNotIn(forbidden, ci)
+
+    def test_community_agents_remain_a_separate_project(self):
+        for name in ('flake.nix', 'flake.lock'):
+            self.assertNotIn('nixos-azure-agents', (ROOT / name).read_text())
+
     def test_local_shell_syntax(self):
         subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
 
