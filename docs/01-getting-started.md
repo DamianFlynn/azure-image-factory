@@ -35,7 +35,7 @@ On a fresh Ubuntu machine, install the small host tools and check KVM:
 <!-- tutorial: shell -->
 ```bash
 sudo apt-get update -qq
-sudo apt-get install -y git curl python3 xz-utils openssh-client acl util-linux
+sudo apt-get install -y git curl python3 xz-utils openssh-client acl
 uname -m
 test -r /dev/kvm && test -w /dev/kvm
 df -h .
@@ -58,10 +58,11 @@ nix --version
 sudo setfacl -m "u:$(id -un):rw,g:nixbld:rw" /dev/kvm
 sudo -u nixbld1 test -r /dev/kvm
 sudo -u nixbld1 test -w /dev/kvm
-unshare --user --map-root-user sh -c 'test -r /dev/kvm && test -w /dev/kvm'
+test -r /dev/kvm && test -w /dev/kvm
+getfacl -p /dev/kvm
 ```
 
-Expect `nix (Nix) 2.36.0`, then silent successful KVM checks. Nix builds run as separate `nixbld` users: your own KVM access is not enough. The interactive driver also uses a user namespace that can drop supplementary group access. This ACL grants virtualization access to the build group and your explicit user on the disposable builder, without making the device world-writable; the `unshare` check verifies that interactive case. Device recreation/reboot can reset it; shared builders need an administrator's persistent device-access policy.
+Expect `nix (Nix) 2.36.0`, then silent successful KVM checks. Nix builds run as separate `nixbld` users: your own KVM access is not enough. The interactive driver runs QEMU as your user instead. This ACL grants virtualization access to both the build group and your explicit user on the disposable builder, without making the device world-writable; `getfacl` shows the resulting grants. Device recreation/reboot can reset it; shared builders need an administrator's persistent device-access policy.
 
 In a new terminal, source that profile again if `nix` is not on your PATH. A [flake](02-concepts.md#flake) is the repository's build entry point; enabling flakes lets you run its commands.
 
