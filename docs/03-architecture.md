@@ -55,7 +55,7 @@ sequenceDiagram
   CI->>GH: compressed VHD and provenance (3 days)
   Writer->>Gate: dispatch + enabled variable
   Gate->>GH: validate same repository, main SHA, workflow, success
-  Note over Gate,ARM: protected image-publish environment; only this job requests OIDC
+  Note over Gate,ARM: protected image-publish environment, only this job requests OIDC
   Gate->>GH: download and verify VHD hashes/lock
   Gate->>ARM: exchange OIDC token
   ARM->>Disk: create and grant 1-hour write access

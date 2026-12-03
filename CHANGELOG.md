@@ -5,6 +5,7 @@
 ### Public adopter verification
 
 - Clarify that the public repository distributes source, not a shared gallery image, private qualification release or inherited Azure publisher; forks/imports configure their own targets.
+- Fix a Mermaid sequence-note parse error caused by a bare semicolon and add a focused regression test.
 - Replace a stale architecture statement denying the completed bounded Azure boot proof with its precise evidence boundary.
 - Point to the separate public community Azure agents project without adding a flake input, bundled agent or support/protection claim.
 

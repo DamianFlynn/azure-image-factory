@@ -146,6 +146,17 @@ class Contract(unittest.TestCase):
         for name in ('flake.nix', 'flake.lock'):
             self.assertNotIn('nixos-azure-agents', (ROOT / name).read_text())
 
+    def test_mermaid_notes_do_not_split_sequence_statements(self):
+        import re
+        for path in [ROOT / 'README.md', *(ROOT / 'docs').rglob('*.md')]:
+            for block in re.findall(r'```mermaid\n(.*?)```', path.read_text(), re.S):
+                if block.startswith('sequenceDiagram'):
+                    for line in block.splitlines():
+                        if line.strip().startswith('Note '):
+                            # Mermaid treats bare semicolons as new statements.
+                            text = re.sub(r'#\d+;', '', line)
+                            self.assertNotIn(';', text, str(path))
+
     def test_local_shell_syntax(self):
         subprocess.run(['bash', '-n', 'images/nixos/build.sh'], cwd=ROOT, check=True)
 
