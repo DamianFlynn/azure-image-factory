@@ -32,6 +32,7 @@ python3 scripts/install-packer.py "$RUNNER_TEMP/packer-tools"
 "$PACKER_BIN" validate -var-file=examples/ubuntu/offline.pkrvars.json images/ubuntu/ubuntu.pkr.hcl
 shellcheck images/ubuntu/baseline.sh images/ubuntu/deprovision.sh
 python3 scripts/catalog.py validate
+python3 scripts/check-marketplace.py --subscription offline --location offline --metadata examples/ubuntu/base-metadata.json
 ```
 
 Expect the exact Packer/core and Azure plugin versions, no formatting diff, a valid template and passing lint/catalogue. The fixture's zero IDs and documentation-only address are deliberately unusable for a real deployment; validation does not authenticate or boot a VM.
@@ -58,7 +59,15 @@ A pinned base does **not** freeze apt repositories. Updates intentionally float;
 
 The Ubuntu spec's `gallery.isAcceleratedNetworkSupported` and `gallery.isHibernateSupported` are **image support metadata**, both `true` for this pinned Canonical base. They do not enable accelerated networking or hibernation on a VM, change Standard security, or register an Azure feature. NixOS retains its existing `false` defaults. The catalogue passes these booleans through to the gallery definition; do not copy NixOS's defaults into an Ubuntu definition.
 
-Inspect your exact base before changing pins:
+**Definition features are fixed at creation:** Azure's [documented update list](https://learn.microsoft.com/azure/virtual-machines/shared-image-galleries#updating-resources) permits recommended CPU/memory, description, end-of-life and release notes, not these capability flags. Both `IsAcceleratedNetworkSupported` and `IsHibernateSupported` must match the pinned base **before the first definition deployment**. Do not rely on an empty definition or deleting a failed version making an unsupported feature update possible.
+
+Run the read-only pre-deployment guard before generating/applying gallery infrastructure (using your isolated Azure CLI context). It fetches the exact spec's Marketplace URN with explicit subscription/location, verifies its version/x64/Gen2 contract and both flags, and creates nothing:
+
+```bash
+python3 scripts/check-marketplace.py --image ubuntu --subscription "$SUBSCRIPTION" --location "$LOCATION"
+```
+
+A mismatch stops before deployment; fix the reviewed spec/base choice, not an already created definition in place. The offline fixture exercise above tests this same validator but does not authenticate or prove current Azure availability. You can inspect the original metadata yourself:
 
 ```bash
 az vm image show --subscription "$SUBSCRIPTION" --location "$LOCATION" \
@@ -67,7 +76,7 @@ az sig image-definition show --subscription "$SUBSCRIPTION" --resource-group "$G
   --gallery-name "$GALLERY" --gallery-image-definition "$DEFINITION" --query features
 ```
 
-The runtime checks both support flags against the reviewed spec and live definition **before creating a build VM**. Azure rejects capture when inherited source support flags and destination features differ. Preview any definition update; never delete/recreate an existing definition just to make a build pass. A rejected capture can leave a version in `Failed` state even after every temporary VM/disk is deleted. It is not a usable image or release: inspect it, do not overwrite it, and select a fresh version for a new attempt. Removing a failed artifact needs explicit operator authority.
+The runtime checks both support flags against the reviewed spec and live definition **before creating a build VM**. Azure rejects capture when inherited source support flags and destination features differ. Preview all deployment changes. Replacing an incorrectly created definition is a destructive operator decision: require explicit authority, verify it is work-owned/empty/unconsumed, preserve other definitions/gallery/versions, and restore only its scoped assignment. Never automatically delete/recreate a definition to make a build pass. A rejected capture can leave a version in `Failed` state even after every temporary VM/disk is deleted. It is not a usable image or release: inspect it, do not overwrite it, and select a fresh version for a new attempt. Removing a failed artifact needs explicit operator authority.
 
 ## 3. Bootstrap a separate connected-build identity
 

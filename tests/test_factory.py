@@ -41,20 +41,40 @@ class MultiImage(unittest.TestCase):
         features = [{'name': key, 'value': 'True'} for key in
                     ('IsAcceleratedNetworkSupported', 'IsHibernateSupported')]
         spec = factory.load_spec('ubuntu')
-        packer.check_capabilities(spec, {'features': features}, {'features': features})
+        base = dict(name=spec['baseImage']['version'], architecture='x64', hyperVGeneration='V2', features=features)
+        packer.check_capabilities(spec, base, {'features': features})
         for source in ('base', 'definition'):
             for index in (0, 1):
                 mismatch = copy.deepcopy(features)
                 mismatch[index]['value'] = 'False'
                 with self.subTest(source=source, index=index), self.assertRaises(ValueError):
                     packer.check_capabilities(spec,
-                        {'features': mismatch if source == 'base' else features},
+                        dict(base, features=mismatch if source == 'base' else features),
                         {'features': mismatch if source == 'definition' else features})
         with self.assertRaises(ValueError):
-            packer.check_capabilities(spec, {'features': features}, {})
+            packer.check_capabilities(spec, base, {})
+        for field in ('name', 'architecture', 'hyperVGeneration'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                packer.check_base(spec, dict(base, **{field: 'wrong'}))
         template = (ROOT / 'infra/gallery.bicep').read_text()
         for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported'):
             self.assertIn(f'{key}: def.?{key} ?? false', template)
+
+    def test_predeployment_check_executes_offline_and_rejects_mismatch(self):
+        command = ['python3', 'scripts/check-marketplace.py', '--subscription', 'offline',
+                   '--location', 'offline', '--metadata', 'examples/ubuntu/base-metadata.json']
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('spec capability flags match', result.stdout)
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            data = json.loads((ROOT / 'examples/ubuntu/base-metadata.json').read_text())
+            data['features'][0]['value'] = 'False'
+            path = Path(directory) / 'base.json'
+            path.write_text(json.dumps(data))
+            result = subprocess.run(command[:-1] + [str(path)], cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('definition features must match before deployment', result.stderr)
 
     def test_schema_rejects_bad_specs(self):
         spec = factory.load_spec('nixos')

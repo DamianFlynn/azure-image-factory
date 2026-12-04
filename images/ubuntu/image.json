@@ -15,5 +15,5 @@
     "version": "24.04.202612030"
   },
   "gallery": {"name": "ubuntu-2404-gen2", "publisher": "image-factory", "offer": "ubuntu", "sku": "2404-gen2", "isAcceleratedNetworkSupported": true, "isHibernateSupported": true},
-  "buildInputs": ["images/ubuntu/ubuntu.pkr.hcl", "images/ubuntu/baseline.sh", "images/ubuntu/deprovision.sh", "tools/packer.json", "scripts/packer.py", "scripts/install-packer.py"]
+  "buildInputs": ["images/ubuntu/ubuntu.pkr.hcl", "images/ubuntu/baseline.sh", "images/ubuntu/deprovision.sh", "tools/packer.json", "scripts/packer.py", "scripts/install-packer.py", "scripts/check-marketplace.py"]
 }
