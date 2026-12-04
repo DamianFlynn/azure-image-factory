@@ -8,7 +8,9 @@
 - Execute literal format/fixture-validation/script-lint/input-attestation instructions without Azure in the existing required offline check; preserve all NixOS jobs and both per-image CI artifacts.
 - Add protected main-only OIDC direct-gallery building with a separate scoped identity, one runner-address SSH allow rule, bounded resource inventory, independent prefix/type/scope-checked cleanup and intentional pre-capture failure mode.
 - Add definitions-only append bootstrap and an explicit compute/network/deployment lifecycle role at the dedicated build group plus version rights on Ubuntu's definition, with no identity fallback or subscription grant.
-- Document input-request versus captured-image provenance, exposure, failure recovery and Packer licensing. Real Azure acceptance is pending, not implied by source/CI; Windows/AVD remain separate.
+- Document input-request versus captured-image provenance, exposure, failure recovery and Packer licensing; Windows/AVD remain separate.
+- Qualify one private-adopter Ubuntu0.1.1 from source736d784 on 2026-12-04: actual direct capture/replication/provenance release, real deliberate-failure independent cleanup and inbound-denied no-login first boot (Ubuntu24.04/agent2.16.0.3), then deallocate. No SSH/reboot/workload or public shared image claim.
+- Fix deprovision privilege ordering, make gallery capability metadata per-image, and validate both creation-time support flags against the pinned Marketplace base before deployment/build. Keep all NixOS checks/spec/defaults unchanged; destructive empty-definition recovery requires explicit operator authority.
 
 ### Multi-image foundation
 
