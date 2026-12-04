@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Multi-image foundation
+
+- Add editable image specs, strict dependency-free schema validation and a common catalogue/build/release interface; the NixOS spec controls disk sizing instead of a factory-wide 32-GiB constant.
+- Introduce typed schema-2 manifests with source/run/spec binding and builder-specific metadata, per-image artifacts/dispatch and `<image>/<version>` release policy; retain the main-only protected OIDC opt-in gate and all NixOS verification/guest checks.
+- Generate many heterogeneous gallery definitions from reviewed specs, preserving deterministic assignment names and restricting uploader assignments to fixed-VHD definitions; compile a mixed Linux/Windows fixture without claiming a Windows builder.
+- Migrate the newcomer path to catalogue → per-image tutorial, preserve literal NixOS commands and add an executed 40-GiB configuration evaluation. Document bootstrap/schema migration, adding images and Packer licensing.
+- Select but do not implement Ubuntu/Windows Packer adapters in this stage. No new Azure deployment, publisher runtime or broader acceptance is claimed.
+
 ### First-image tutorial
 
 - Replace the audit-first front door with build, customize, publish and deploy paths for Azure engineers new to NixOS.

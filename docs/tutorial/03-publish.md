@@ -25,14 +25,26 @@ export TENANT='<your-tenant-UUID>'
 export LOCATION='<your-Azure-region>'
 export GROUP='<new-dedicated-gallery-resource-group>'
 export GALLERY='<new_gallery_name>'
-export DEFINITION='nixos-gen2'
+export IMAGE='nixos'
 export IDENTITY='<new-publishing-identity-name>'
-export PUBLISHER='<your-image-publisher-label>'
 export VERSION='0.1.0'
 az account show --subscription "$SUBSCRIPTION" --query '{subscription:id,tenant:tenantId}'
 ```
 
 Expect the exact subscription/tenant you entered. If you have no authenticated context, first use `az login --tenant "$TENANT"`, then repeat the check. If you use an isolated context, set `AZURE_CONFIG_DIR` for this shell before any Azure command; never copy another operator's profile. Every command below specifies the subscription instead of changing its default.
+
+Edit `images/nixos/image.json` in your fork before building: set `gallery` to your intended definition, publisher, offer and SKU. These are image labels, not tenant IDs or credentials. Existing adopters must match the old definition exactly; read the [migration notes](../adding-images.md#migrate-an-existing-adopter).
+
+Generate the array for **all** reviewed specs, then select this image's definition:
+
+```bash
+python3 scripts/catalog.py validate
+DEFINITIONS=$(mktemp)
+python3 scripts/catalog.py parameters > "$DEFINITIONS"
+DEFINITION=$(python3 scripts/catalog.py definition --image "$IMAGE")
+```
+
+Keep this generated file until bootstrap finishes; regenerate after a spec change. It includes every spec, not just `$IMAGE`.
 
 ## 3. Protect the publishing environment
 
@@ -83,25 +95,25 @@ Expect the requested group with `provisioningState: Succeeded`.
 ```bash
 az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
   --name image-bootstrap-review --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER"
+  --parameters @"$DEFINITIONS" location="$LOCATION" galleryName="$GALLERY" \
+  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT"
 ```
 
-Expect creates for the gallery, generalized Linux x64 V2 Standard definition, user-assigned managed identity/federation, two custom roles and assignments. No storage account or client secret is needed. Stop on unintended changes, scope or permissions; do not broaden roles just to get a green deployment. The qualified empty-group preview had eight creates and no unsupported changes.
+With the default catalogue, expect a gallery, generalized NixOS Linux x64 V2 Standard definition, managed identity/federation, two custom roles and two assignments. Multiple specs add definitions/role definitions and appropriate uploader assignments. No storage account or client secret is needed. Stop for unexpected modifications/deletions, identifier mismatches, scope or permissions. Historical single-definition qualification had eight creates and no unsupported changes; the new array interface has only been compiled, not Azure-executed in this foundation stage.
 
 ## 7. Apply the reviewed bootstrap once
 
 ```bash
 az stack group create --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
   --name image-bootstrap --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER" \
+  --parameters @"$DEFINITIONS" location="$LOCATION" galleryName="$GALLERY" \
+  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" \
   --action-on-unmanage detachAll --deny-settings-mode none --yes
 az stack group show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
   --name image-bootstrap --query '{state:provisioningState,outputs:outputs}'
 ```
 
-Expect state `succeeded` and outputs named `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionId` and `galleryId`. `detachAll` records ownership without deleting resources when the stack changes or is removed; it is **not teardown**. If the command is interrupted, read the live stack state before deciding whether to retry.
+Expect state `succeeded` and outputs named `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionId`, `imageDefinitionIds`, `versionRoleIds` and `galleryId`. `detachAll` records ownership without deleting resources when the stack changes or is removed; it is **not teardown**. If the command is interrupted, read the live stack state before deciding whether to retry.
 
 Check federation and role assignments:
 
@@ -125,19 +137,18 @@ gh variable set AZURE_TENANT_ID --repo "$REPOSITORY" --body "$TENANT"
 gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPOSITORY" --body "$SUBSCRIPTION"
 gh variable set IMAGE_RESOURCE_GROUP --repo "$REPOSITORY" --body "$GROUP"
 gh variable set IMAGE_GALLERY_NAME --repo "$REPOSITORY" --body "$GALLERY"
-gh variable set IMAGE_DEFINITION_NAME --repo "$REPOSITORY" --body "$DEFINITION"
 gh variable set IMAGE_LOCATION --repo "$REPOSITORY" --body "$LOCATION"
 gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --repo "$REPOSITORY" --body true
 ```
 
-These eight values are variables, not secrets. No Azure client secret is used. Do not copy upstream settings: your fork has its own identity and publication history.
+These seven values are variables, not secrets. Definition selection now comes from the chosen image spec, not `IMAGE_DEFINITION_NAME`. No Azure client secret is used. Do not copy upstream settings: your fork has its own identity and publication history.
 
 ## 9. Build the final main commit
 
 If you customized the image, merge its green PR first. Build the current main with your chosen unused version:
 
 ```bash
-gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f version="$VERSION"
+gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f image="$IMAGE" -f version="$VERSION"
 gh run list --repo "$REPOSITORY" --workflow ci.yml --branch main --event workflow_dispatch --limit 3
 ```
 
@@ -151,7 +162,7 @@ export BUILD_RUN_ID='<successful-current-main-CI-run-ID>'
 
 ```bash
 gh workflow run publish.yml --repo "$REPOSITORY" --ref main \
-  -f enablePublish=true -f buildRunId="$BUILD_RUN_ID"
+  -f image="$IMAGE" -f enablePublish=true -f buildRunId="$BUILD_RUN_ID"
 gh run list --repo "$REPOSITORY" --workflow publish.yml --limit 3
 ```
 
@@ -164,8 +175,8 @@ az sig image-version show --subscription "$SUBSCRIPTION" --resource-group "$GROU
   --gallery-name "$GALLERY" --gallery-image-definition "$DEFINITION" \
   --gallery-image-version "$VERSION" --expand ReplicationStatus \
   --query '{id:id,state:provisioningState,replication:replicationStatus,excluded:publishingProfile.excludeFromLatest}'
-gh release view "nixos/$VERSION" --repo "$REPOSITORY"
-gh release download "nixos/$VERSION" --repo "$REPOSITORY" --pattern published-manifest.json --dir published
+gh release view "$IMAGE/$VERSION" --repo "$REPOSITORY"
+gh release download "$IMAGE/$VERSION" --repo "$REPOSITORY" --pattern published-manifest.json --dir published
 ```
 
 Expect provisioning `Succeeded`, completed replication in your chosen region, `excluded: true`, and a release with `published-manifest.json`. Its `galleryImageVersionId` must match Azure's ID; source/run/lock/VHD hashes must match the reviewed build. The release contains provenance, not a downloadable VHD. Consumers always use the exact version ID rather than `latest`.
@@ -178,4 +189,4 @@ gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --repo "$REPOSITORY" --body false
 
 If Azure imported successfully but release creation failed, **do not re-import** the same version. Follow [publication recovery](../06-operations.md#publication-failures-and-retained-cost). A failed upload may leave a billable disk; inspect it rather than deleting by name alone.
 
-**Next: [Deploy a disposable VM](../04-consuming.md).** Bootstrap and publication follow the exercised Azure qualification route. This chapter is not itself a new Azure execution; [the evidence boundary](../06-operations.md#azure-qualification--2026-12-03) records what was tested.
+**Next: [Deploy a disposable VM](../04-consuming.md).** The NixOS publication mechanism follows the historical qualification route, but the array bootstrap and schema-2 path are not newly Azure-qualified here. This chapter is not a new Azure execution; [the evidence boundary](../06-operations.md#azure-qualification--2026-12-03) records what was tested.

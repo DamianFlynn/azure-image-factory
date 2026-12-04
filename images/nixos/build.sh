@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${RUNNER_TEMP:?}" "${IMAGE_VERSION:?}"
-[[ "$IMAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+export IMAGE_ID="${IMAGE_ID:-nixos}"
+# This adapter cannot silently build another image's flake output.
+[[ "$IMAGE_ID" == nixos ]]
+python3 scripts/catalog.py tag --image "$IMAGE_ID" --version "$IMAGE_VERSION" > /dev/null
 out="$RUNNER_TEMP/image"
 mkdir -p "$out"
 store=$(nix build --no-update-lock-file .#default --no-link --print-out-paths)

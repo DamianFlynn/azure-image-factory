@@ -89,15 +89,21 @@ class Publication(unittest.TestCase):
             footer[60:64] = (2).to_bytes(4, 'big')
             disk = download / 'os.vhd'
             disk.write_bytes(bytes(1024**2) + footer)
-            metadata = dict(repository='example/factory', commit='abc', buildRunId='1',
-                            lockSha256=artifact.digest('flake.lock'), disks=[artifact.inspect(disk)])
+            # Keep the byte-integrity fixture tiny. Production disk_bytes comes
+            # from the validated GiB spec; the real 32-GiB path runs in hosted CI.
+            env = dict(GITHUB_REPOSITORY='example/factory', GITHUB_SHA='a' * 40,
+                       GITHUB_RUN_ID='1', BUILD_RUN_ID='1', IMAGE_ID='nixos')
+            details = dict(lockSha256=artifact.digest('flake.lock'), nixVersion='test',
+                           nixpkgsRevision=artifact.factory.load_spec('nixos')['baseImage']['version'],
+                           stateFileSystemLabel='work-state')
+            with patch.object(artifact.factory, 'disk_bytes', return_value=1024**2):
+                metadata = artifact.factory.manifest('nixos', '0.1.0', env, details, [artifact.inspect(disk)])
             (download / 'manifest.json').write_text(json.dumps(metadata))
             with gzip.open(download / 'os.vhd.gz', 'wb') as stream:
                 stream.write(disk.read_bytes())
-            env = dict(GITHUB_REPOSITORY='example/factory', GITHUB_SHA='abc', BUILD_RUN_ID='1')
             # Free space can be below logical VHD length: zero regions must
             # become holes while source/hash/footer verification stays strict.
-            with patch.dict(os.environ, env), patch.object(artifact.shutil, 'disk_usage') as usage:
+            with patch.dict(os.environ, env), patch.object(artifact.factory, 'disk_bytes', return_value=1024**2), patch.object(artifact.shutil, 'disk_usage') as usage:
                 usage.return_value.free = 256 * 1024**2 + 4096
                 artifact.verify(download, root / 'verified')
                 restored = root / 'verified/os.vhd'
@@ -106,11 +112,11 @@ class Publication(unittest.TestCase):
                 # developer filesystems eagerly allocate small seek gaps.
                 if sys.platform.startswith('linux') and hasattr(restored.stat(), 'st_blocks'):
                     self.assertLess(restored.stat().st_blocks * 512, restored.stat().st_size)
-                metadata['commit'] = 'fork-commit'
+                metadata['commit'] = 'f' * 40
                 (download / 'manifest.json').write_text(json.dumps(metadata))
                 with self.assertRaises(ValueError):
                     artifact.verify(download, root / 'rejected-source')
-                metadata['commit'] = 'abc'
+                metadata['commit'] = 'a' * 40
                 metadata['disks'][0]['sha256'] = '0' * 64
                 (download / 'manifest.json').write_text(json.dumps(metadata))
                 with self.assertRaises(ValueError):

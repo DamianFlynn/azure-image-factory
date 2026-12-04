@@ -4,18 +4,26 @@ targetScope = 'resourceGroup'
 param location string
 @description('Gallery name selected by the adopter.')
 param galleryName string
-@description('Image definition name; must agree with repository variables.')
-param imageDefinitionName string
+type ImageDefinition = {
+  name: string
+  publisher: string
+  offer: string
+  sku: string
+  osType: 'Linux' | 'Windows'
+  osState: 'Generalized' | 'Specialized'
+  architecture: 'x64' | 'Arm64'
+  hyperVGeneration: 'V1' | 'V2'
+  securityType: 'Standard' | 'TrustedLaunch' | 'TrustedLaunchSupported' | 'ConfidentialVM' | 'ConfidentialVMSupported'
+  diskUploader: bool
+}
+
+@description('Generated from reviewed image specs by scripts/catalog.py parameters. Keep existing identifiers when migrating.')
+@minLength(1)
+param imageDefinitions ImageDefinition[]
 @description('Dedicated publishing managed identity name.')
 param publishIdentityName string
 @description('Actual GitHub OIDC subject for the image-publish environment; verify immutable subject settings.')
 param githubOidcSubject string
-@description('Image identifier publisher, not a credential.')
-param imagePublisher string
-@description('Image identifier offer.')
-param imageOffer string = 'nixos'
-@description('Image identifier SKU.')
-param imageSku string = 'gen2'
 @description('Optional adopter tags; none are prescribed.')
 param tags object = {}
 
@@ -44,10 +52,10 @@ module publisher 'br/public:avm/res/managed-identity/user-assigned-identity:0.6.
     }]
   }
 }
-resource versionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
-  name: guid(resourceGroup().id, galleryName, imageDefinitionName, 'versions')
+resource versionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = [for def in imageDefinitions: {
+  name: guid(resourceGroup().id, galleryName, def.name, 'versions')
   properties: {
-    roleName: '${galleryName}-${imageDefinitionName}-version-writer'
+    roleName: '${galleryName}-${def.name}-version-writer'
     type: 'CustomRole'
     description: 'Read definition and create immutable versions; no role or deletion rights.'
     assignableScopes: [ resourceGroup().id ]
@@ -62,31 +70,33 @@ resource versionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
       notDataActions: []
     }]
   }
-}
-module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = {
-  name: '${deployment().name}-definition'
+}]
+module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = [for (def, i) in imageDefinitions: {
+  // Preserve the original single-definition deployment name at index zero.
+  name: i == 0 ? '${deployment().name}-definition' : '${deployment().name}-definition-${i}'
   params: {
-    name: imageDefinitionName
+    name: def.name
     galleryName: gallery.outputs.name
     location: location
-    identifier: { publisher: imagePublisher, offer: imageOffer, sku: imageSku }
-    osState: 'Generalized'
-    osType: 'Linux'
-    architecture: 'x64'
-    hyperVGeneration: 'V2'
-    securityType: 'Standard'
+    identifier: { publisher: def.publisher, offer: def.offer, sku: def.sku }
+    osState: def.osState
+    osType: def.osType
+    architecture: def.architecture
+    hyperVGeneration: def.hyperVGeneration
+    securityType: def.securityType
     isAcceleratedNetworkSupported: false
     isHibernateSupported: false
     tags: tags
     enableTelemetry: false
-    roleAssignments: [{
-      name: guid(resourceId('Microsoft.Compute/galleries/images', galleryName, imageDefinitionName), versionRole.id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', publishIdentityName))
+    // A direct-gallery builder must get its own identity in its builder bootstrap.
+    roleAssignments: def.diskUploader ? [{
+      name: guid(resourceId('Microsoft.Compute/galleries/images', galleryName, def.name), versionRole[i].id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', publishIdentityName))
       principalId: publisher.outputs.principalId
       principalType: 'ServicePrincipal'
-      roleDefinitionIdOrName: versionRole.id
-    }]
+      roleDefinitionIdOrName: versionRole[i].id
+    }] : []
   }
-}
+}]
 resource uploadRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, publishIdentityName, 'upload')
   properties: {
@@ -119,5 +129,8 @@ resource uploadAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 output identityClientId string = publisher.outputs.clientId
 output identityPrincipalId string = publisher.outputs.principalId
 output identityResourceId string = publisher.outputs.resourceId
-output imageDefinitionId string = definition.outputs.resourceId
+// Compatibility output for the original first definition; use the array for new clients.
+output imageDefinitionId string = definition[0].outputs.resourceId
+output imageDefinitionIds array = [for (def, i) in imageDefinitions: definition[i].outputs.resourceId]
+output versionRoleIds array = [for (def, i) in imageDefinitions: versionRole[i].id]
 output galleryId string = gallery.outputs.resourceId

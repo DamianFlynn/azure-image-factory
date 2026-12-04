@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      image:
+        description: Image ID from images/<image>/image.json
+        type: string
+        required: true
+        default: nixos
       version:
         description: Numeric image version to build
         type: string
@@ -19,10 +24,18 @@ jobs:
   offline:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      image: ${{ steps.select.outputs.image }}
+      builder: ${{ steps.select.outputs.builder }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: python3 -B scripts/catalog.py validate
+      - id: select
+        env:
+          IMAGE_ID: ${{ inputs.image || 'nixos' }}
+        run: python3 -B scripts/catalog.py select --image "$IMAGE_ID" >> "$GITHUB_OUTPUT"
       - run: python3 -B -m unittest discover -s tests -v
       - run: python3 -B scripts/public-safety.py
       - run: bash -n images/nixos/build.sh && git diff --check
@@ -30,6 +43,7 @@ jobs:
         run: |
           az bicep build --file infra/resource-group.bicep --outfile "$RUNNER_TEMP/resource-group.json"
           az bicep build --file infra/gallery.bicep --outfile "$RUNNER_TEMP/gallery.json"
+          az bicep build --file infra/tests/multiple-definitions.bicep --outfile "$RUNNER_TEMP/multiple-definitions.json"
           az bicep build --file examples/consumer.bicep --outfile "$RUNNER_TEMP/consumer.json"
           az bicep build --file examples/consumer-network.bicep --outfile "$RUNNER_TEMP/consumer-network.json"
   docs-execution:
@@ -46,6 +60,8 @@ jobs:
       - name: Follow the published Linux tutorial from a fresh clone
         run: python3 -B scripts/run-tutorial.py
   nix:
+    needs: offline
+    if: needs.offline.outputs.builder == 'nix'
     strategy:
       fail-fast: false
       matrix:
@@ -72,12 +88,13 @@ jobs:
       - name: Build VHD and provenance
         if: matrix.target == 'vhd'
         env:
+          IMAGE_ID: ${{ needs.offline.outputs.image }}
           IMAGE_VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
-        run: bash images/nixos/build.sh
+        run: python3 scripts/build.py --image "$IMAGE_ID" --version "$IMAGE_VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.target == 'vhd'
         with:
-          name: nixos-image
+          name: image-${{ needs.offline.outputs.image }}
           path: ${{ runner.temp }}/image/
           if-no-files-found: error
           compression-level: 0

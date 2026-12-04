@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "nixos",
+  "name": "NixOS",
+  "operatingSystem": {"type": "Linux", "distribution": "nixos", "version": "26.05"},
+  "builder": "nix",
+  "architecture": "x86_64",
+  "hyperVGeneration": "V2",
+  "securityType": "Standard",
+  "osState": "Generalized",
+  "osDiskGiB": 32,
+  "baseImage": {
+    "kind": "nixpkgs",
+    "reference": "github:NixOS/nixpkgs",
+    "version": "02c2b5b48355961ddce5bb2b7d5dd1a56449ed65"
+  },
+  "gallery": {"name": "nixos-gen2", "publisher": "image-factory", "offer": "nixos", "sku": "gen2"},
+  "buildInputs": ["flake.nix", "flake.lock", "images/nixos/site.nix", "images/nixos/modules", "images/nixos/build.sh"]
+}

@@ -1,6 +1,6 @@
 # Make the image yours
 
-Start in the clean Linux checkout from [Build your first image](../01-getting-started.md). In Actions, make the equivalent edits on a branch in your fork, commit them and open a PR; CI evaluates and builds that branch. After merging, build a fresh numeric version on main for publication.
+Start in the clean Linux checkout from [Build your first NixOS image](../images/nixos.md). In Actions, make the equivalent edits on a branch in your fork, commit them and open a PR; CI evaluates and builds that branch. After merging, build a fresh numeric version on main for publication.
 
 Your main edit point is [images/nixos/site.nix](../../images/nixos/site.nix). A NixOS module is a function returning settings; lists use spaces, statements end in semicolons, and `{ ... }: { }` is an empty module. Settings from your module merge with the factory defaults. See the [small primer](../02-concepts.md).
 

@@ -2,9 +2,9 @@
 
 ## Follow the tutorial
 
-Start here if you are comfortable with Azure but new to NixOS. You can finish the first three steps without an Azure login.
+Start with the catalogue, then follow an implemented image. NixOS can be built/customized without an Azure login; Packer execution is a later stage, not an available no-auth build.
 
-1. [Build your first image](01-getting-started.md): Actions or a Linux builder, inspect the VHD, boot the test fixture, and tour the files.
+1. [Choose your image](01-getting-started.md), then [build NixOS](images/nixos.md): Actions or a Linux builder, VHD inspection, interactive fixture and file tour.
 2. [Learn the few Nix terms](02-concepts.md): flake, lock file, module, closure and generation.
 3. [Make it yours](tutorial/02-customize.md): tested packages, users/public keys, locale, optional services, state label and module examples.
 4. [Publish to your gallery](tutorial/03-publish.md): permissions, OIDC, Bicep bootstrap, workflow and independent confirmation.
@@ -15,6 +15,8 @@ Start here if you are comfortable with Azure but new to NixOS. You can finish th
 
 | Guide | Purpose |
 | --- | --- |
+| [Adding images](adding-images.md) | Specification, adapter, tests, many-definition bootstrap and migration |
+| [Builders and licensing](builders.md) | Nix, selected Packer route and licence/capability boundaries |
 | [Architecture](03-architecture.md) | Context, constraints, building blocks, runtime and deployment diagrams |
 | [Operations and troubleshooting](06-operations.md) | Symptom/cause/fix, test coverage and exact Azure evidence boundary |
 | [Reference](07-reference.md) | Options, variables, parameters, tags and output contract |
