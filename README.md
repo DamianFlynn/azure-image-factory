@@ -12,7 +12,7 @@ Build and version Azure VM images from **per-image specifications**. Each image 
 | --- | --- | --- |
 | **NixOS** | [32-GiB default spec](images/nixos/image.json), [build and inspect](docs/images/nixos.md), [customize](docs/tutorial/02-customize.md) | No-auth Actions/local VHD, configuration and QEMU fixture checks; historical OS-only Azure import, first boot and guest-agent Ready on 2026-12-03 |
 | **Ubuntu 24.04 LTS** | [Spec](images/ubuntu/image.json), [Packer build/adopter tutorial](docs/images/ubuntu.md) | Pinned-tool CI; [one real adopter capture, replication, failure cleanup and no-login Ubuntu first boot](docs/images/ubuntu.md#recorded-qualification-2026-12-04); no login/reboot/workload claim |
-| **Windows Server 2025 Datacenter** | [Spec](images/windows/image.json), [Packer tutorial](docs/images/windows.md) | Implemented; offline validation and real adopter acceptance pending; [AVD is a separate next spec](docs/avd-next-spec.md), not built |
+| **Windows Server 2025 Datacenter** | [Spec](images/windows/image.json), [Packer tutorial](docs/images/windows.md) | Pinned-tool CI; [one real capture, replication, HTTPS failure cleanup and no-login Windows first boot](docs/images/windows.md#recorded-qualification-2026-12-04) via native AVM fallback; [AVD remains unbuilt](docs/avd-next-spec.md) |
 
 **32 GiB is NixOS's editable default, not a factory-wide limit.** Its spec drives the flake disk size, artifact verification and generated gallery definition. NixOS's inputs remain in `images/nixos/`; additional images get their own directory and build inputs rather than sharing its overlay.
 
@@ -34,7 +34,7 @@ The [newcomer entry point](docs/01-getting-started.md) maps available images. Th
 
 Start with [`images/nixos/image.json`](images/nixos/image.json): `osDiskGiB`, base pin and gallery identifier belong to that image. Packages, users, time zone and optional Docker/Tailscale remain in [`site.nix`](images/nixos/site.nix), off by default where applicable. A consumer-owned labelled state disk is not baked into the OS artifact. Keep secrets out of both spec and image.
 
-[Adding your own image](docs/adding-images.md) explains the schema, builder adapter, tests and definition contract. [Choosing a builder](docs/builders.md) explains Nix versus Packer, the Azure execution boundary and Packer's current licence. Ubuntu's Packer adapter builds inside the adopter's isolated Azure build group behind the protected gate; its CI artifact is only verified inputs, not a local VHD. A spec alone is not a working or qualified builder.
+[Adding your own image](docs/adding-images.md) explains the schema, builder adapter, tests and definition contract. [Choosing a builder](docs/builders.md) explains Nix versus Packer, the Azure execution boundary and Packer's current licence. Ubuntu and Windows Packer adapters build inside separate adopter-owned Azure build groups behind the protected gate; their CI artifacts are verified inputs, not local VHDs. A spec alone is not a working or qualified builder.
 
 ## Publish to your gallery
 
