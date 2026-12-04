@@ -1,0 +1,9 @@
+{
+  "name": "24.04.202612030",
+  "architecture": "x64",
+  "hyperVGeneration": "V2",
+  "features": [
+    {"name": "IsAcceleratedNetworkSupported", "value": "True"},
+    {"name": "IsHibernateSupported", "value": "True"}
+  ]
+}
