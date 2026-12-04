@@ -49,10 +49,9 @@ source "azure-arm" "ubuntu" {
 
   build_resource_group_name    = var.build_group
   custom_resource_build_prefix = var.build_prefix
-  location                     = var.location
   vm_size                      = "Standard_D2s_v5"
   os_type                      = "Linux"
-  os_disk_size_gb               = var.os_disk_gib
+  os_disk_size_gb              = var.os_disk_gib
   image_publisher              = var.base_publisher
   image_offer                  = var.base_offer
   image_sku                    = var.base_sku
@@ -63,6 +62,9 @@ source "azure-arm" "ubuntu" {
   polling_duration_timeout     = "20m"
   shared_image_gallery_timeout = "30m"
   allowed_inbound_ip_addresses = [var.runner_cidr]
+
+  shared_gallery_image_version_exclude_from_latest = true
+
   azure_tags = {
     "image-factory-temporary" = "true"
     "image-factory-build"     = var.build_prefix
@@ -74,7 +76,6 @@ source "azure-arm" "ubuntu" {
     gallery_name         = var.gallery_name
     image_name           = var.definition
     image_version        = var.version
-    exclude_from_latest  = true
     storage_account_type = "Standard_LRS"
     target_region {
       name                 = var.location

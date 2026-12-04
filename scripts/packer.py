@@ -94,7 +94,7 @@ class Azure:
             raise ValueError('Temporary build group must be separate from the retained gallery group')
 
     def call(self, *args):
-        read_only = args[:2] == ('resource', 'list') or (len(args) > 2 and args[2] == 'show')
+        read_only = any(verb in args[:3] for verb in ['list', 'show'])
         for attempt in range(3 if read_only else 1):
             try:
                 result = subprocess.run(['az', *args, '--subscription', self.subscription, '-o', 'json', '--only-show-errors'],
@@ -136,10 +136,18 @@ def build(value, image, env, root, fail=False):
     root.mkdir(parents=True, exist_ok=True)
     if azure.inventory():
         raise ValueError('Build group is not empty: refusing to build or delete anything')
+    group = azure.call('group', 'show', '--name', azure.group)
+    if group['location'].replace(' ', '').lower() != azure.location.replace(' ', '').lower():
+        raise ValueError('Existing build group location differs from requested single-region contract')
     base = azure.call('vm', 'image', 'show', '--location', azure.location,
                       '--urn', details(spec)['baseImageUrn'])
     if base['hyperVGeneration'] != 'V2' or base['architecture'] != 'x64':
         raise ValueError('Marketplace base is not the selected x64 Gen2 contract')
+    versions = azure.call('sig', 'image-version', 'list', '--resource-group', azure.gallery_group,
+                          '--gallery-name', env['IMAGE_GALLERY_NAME'],
+                          '--gallery-image-definition', spec['gallery']['name'])
+    if any(item['name'] == value['version'] for item in versions):
+        raise ValueError('Gallery version already exists: immutable publication refuses an update')
     publisher, offer, sku = spec['baseImage']['reference'].split(':')
     variables = dict(subscription_id=azure.subscription, tenant_id=env['AZURE_TENANT_ID'],
         client_id=env['PACKER_AZURE_CLIENT_ID'], build_group=azure.group,
@@ -164,7 +172,19 @@ def build(value, image, env, root, fail=False):
             resources = owned(azure.inventory(), azure.group, run_prefix)
             observed = time.time()
             for resource in resources:
-                seen.setdefault(resource['id'], dict(id=resource['id'], type=resource['type'], firstSeen=observed))
+                if resource['id'] not in seen:
+                    seen[resource['id']] = dict(id=resource['id'], type=resource['type'],
+                        firstSeen=observed, sku=resource.get('sku'), location=resource.get('location'))
+                if resource['type'].lower() == 'microsoft.network/networksecuritygroups':
+                    nsg = azure.call('network', 'nsg', 'show', '--ids', resource['id'])
+                    rules = nsg.get('securityRules', [])
+                    for rule in rules:
+                        if rule['direction'] == 'Inbound' and rule['access'] == 'Allow':
+                            sources = rule.get('sourceAddressPrefixes') or [rule.get('sourceAddressPrefix')]
+                            if sources != [variables['runner_cidr']] or rule.get('destinationPortRange') != '22':
+                                raise ValueError('Unexpected Packer ingress: refusing a broader inbound allowance')
+                            status['runnerIngressVerified'] = True
+                    seen[resource['id']]['securityRules'] = rules
                 seen[resource['id']]['lastSeen'] = observed
             status['inventory'] = list(seen.values())
             write(root / 'import-status.json', status)
@@ -176,6 +196,8 @@ def build(value, image, env, root, fail=False):
             raise RuntimeError('Packer failed; independently checking/removing owned temporary resources')
         if fail:
             raise RuntimeError('Deliberate-failure build unexpectedly succeeded')
+        if not status.get('runnerIngressVerified'):
+            raise RuntimeError('Capture completed but exact runner-only ingress was not witnessed')
         version_args = ['sig', 'image-version', 'show', '--resource-group', azure.gallery_group,
                         '--gallery-name', env['IMAGE_GALLERY_NAME'],
                         '--gallery-image-definition', spec['gallery']['name'],
