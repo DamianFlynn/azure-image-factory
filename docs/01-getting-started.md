@@ -5,7 +5,7 @@ The factory has a catalogue, not one global disk specification. Each implemented
 | Image | Spec and build route | What works now |
 | --- | --- | --- |
 | NixOS | [Spec](../images/nixos/image.json), [complete build and source-tour tutorial](images/nixos.md), [customization](tutorial/02-customize.md) | Local/Actions VHD, hosted fixture tests, historical Azure import/first boot/agent Ready |
-| Ubuntu LTS | Packer route selected; specification/template follows in the next implementation stage | Not implemented or qualified yet |
+| Ubuntu 24.04 LTS | [Spec](../images/ubuntu/image.json), [offline/build/adopter tutorial](images/ubuntu.md) | Pinned offline checks and gated Packer cloud adapter; real Azure qualification pending |
 | Windows | Packer route selected; edition and licensing require their own specification | Not implemented or qualified yet; no AVD claim |
 
 ## First build without Azure
@@ -29,7 +29,7 @@ python3 scripts/catalog.py validate
 python3 scripts/catalog.py tag --image nixos --version 0.1.0
 ```
 
-Expect `["nixos"]`, its complete spec, `nixos: valid (nix, 32 GiB)`, and `nixos/0.1.0`. Unknown IDs, unsafe paths, unpinned bases and unsupported adapter contracts fail rather than selecting another image silently. These catalogue commands are exercised by the NixOS tutorial and offline tests.
+Expect `["nixos", "ubuntu"]`, its complete spec, `nixos: valid (nix, 32 GiB)`, and `nixos/0.1.0`. Unknown IDs, unsafe paths, unpinned bases and unsupported adapter contracts fail rather than selecting another image silently. These catalogue commands are exercised by the NixOS tutorial and offline tests.
 
 ## Publish and consume
 

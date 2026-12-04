@@ -11,7 +11,7 @@ Build and version Azure VM images from **per-image specifications**. Each image 
 | Image | Specification and tutorial | Current evidence |
 | --- | --- | --- |
 | **NixOS** | [32-GiB default spec](images/nixos/image.json), [build and inspect](docs/images/nixos.md), [customize](docs/tutorial/02-customize.md) | No-auth Actions/local VHD, configuration and QEMU fixture checks; historical OS-only Azure import, first boot and guest-agent Ready on 2026-12-03 |
-| **Ubuntu LTS** | Packer `azure-arm` selected; implementation is the next stage | No template, build or Azure acceptance claimed yet |
+| **Ubuntu 24.04 LTS** | [Spec](images/ubuntu/image.json), [Packer build/adopter tutorial](docs/images/ubuntu.md) | Pinned-tool offline checks and protected direct-gallery adapter; real Azure qualification pending |
 | **Windows** | Packer selected; Windows Server and AVD need distinct specifications | Not implemented/qualified yet; AVD requires separate licensing and acceptance |
 
 **32 GiB is NixOS's editable default, not a factory-wide limit.** Its spec drives the flake disk size, artifact verification and generated gallery definition. NixOS's inputs remain in `images/nixos/`; additional images get their own directory and build inputs rather than sharing its overlay.
@@ -34,14 +34,14 @@ The [newcomer entry point](docs/01-getting-started.md) maps available images. Th
 
 Start with [`images/nixos/image.json`](images/nixos/image.json): `osDiskGiB`, base pin and gallery identifier belong to that image. Packages, users, time zone and optional Docker/Tailscale remain in [`site.nix`](images/nixos/site.nix), off by default where applicable. A consumer-owned labelled state disk is not baked into the OS artifact. Keep secrets out of both spec and image.
 
-[Adding your own image](docs/adding-images.md) explains the schema, builder adapter, tests and definition contract. [Choosing a builder](docs/builders.md) explains Nix versus Packer, the Azure execution boundary and Packer's current licence. Packer execution is not implemented in this foundation stage; a spec alone is not a working builder.
+[Adding your own image](docs/adding-images.md) explains the schema, builder adapter, tests and definition contract. [Choosing a builder](docs/builders.md) explains Nix versus Packer, the Azure execution boundary and Packer's current licence. Ubuntu's Packer adapter builds inside the adopter's isolated Azure build group behind the protected gate; its CI artifact is only verified inputs, not a local VHD. A spec alone is not a working or qualified builder.
 
 ## Publish to your gallery
 
 1. Review your specs and [generate the many-definition gallery bootstrap parameters](docs/tutorial/03-publish.md).
 2. Configure your fork's `image-publish` environment, exact OIDC subject and listed variables; no client secret is needed for the implemented publisher.
 3. Build the final **main** commit for the selected image, then dispatch **Publish image** with that image, successful CI run ID and explicit opt-in.
-4. Verification binds source, run, image, spec and builder artifact. The implemented VHD adapter imports/replicates and cleans up its owned temporary disk; a release `<image>/<version>` contains provenance.
+4. Verification binds source, run, image, spec and builder artifact. NixOS imports a verified VHD; Ubuntu executes Packer with a separate scoped identity. Both require replication and cleanup before a `<image>/<version>` provenance release.
 
 This is public source, not a shared gallery service. Your fork inherits neither Azure identities nor publisher configuration. Existing adopters must read the [bootstrap/schema migration notes](docs/adding-images.md#migrate-an-existing-adopter); updating the repository does not apply or modify Azure resources. Use a private import when overlays, runtime metadata or logs must remain confidential.
 

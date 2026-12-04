@@ -39,11 +39,22 @@ jobs:
       - run: python3 -B -m unittest discover -s tests -v
       - run: python3 -B scripts/public-safety.py
       - run: bash -n images/nixos/build.sh && git diff --check
+      - name: Execute Ubuntu's literal offline tutorial on this Linux builder
+        env:
+          IMAGE_VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
+        run: python3 scripts/run-ubuntu-tutorial.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: image-ubuntu
+          path: ${{ runner.temp }}/image/
+          if-no-files-found: error
+          retention-days: 3
       - name: Compile public AVM infrastructure without Azure access
         run: |
           az bicep build --file infra/resource-group.bicep --outfile "$RUNNER_TEMP/resource-group.json"
           az bicep build --file infra/gallery.bicep --outfile "$RUNNER_TEMP/gallery.json"
           az bicep build --file infra/tests/multiple-definitions.bicep --outfile "$RUNNER_TEMP/multiple-definitions.json"
+          az bicep build --file infra/packer-identity.bicep --outfile "$RUNNER_TEMP/packer-identity.json"
           az bicep build --file examples/consumer.bicep --outfile "$RUNNER_TEMP/consumer.json"
           az bicep build --file examples/consumer-network.bicep --outfile "$RUNNER_TEMP/consumer-network.json"
   docs-execution:
@@ -61,7 +72,6 @@ jobs:
         run: python3 -B scripts/run-tutorial.py
   nix:
     needs: offline
-    if: needs.offline.outputs.builder == 'nix'
     strategy:
       fail-fast: false
       matrix:
@@ -88,13 +98,13 @@ jobs:
       - name: Build VHD and provenance
         if: matrix.target == 'vhd'
         env:
-          IMAGE_ID: ${{ needs.offline.outputs.image }}
+          IMAGE_ID: nixos
           IMAGE_VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
         run: python3 scripts/build.py --image "$IMAGE_ID" --version "$IMAGE_VERSION"
       - name: Verify the compressed artifact round trip without Azure
         if: matrix.target == 'vhd'
         env:
-          IMAGE_ID: ${{ needs.offline.outputs.image }}
+          IMAGE_ID: nixos
           BUILD_RUN_ID: ${{ github.run_id }}
         run: |
           python3 scripts/artifact.py verify "$RUNNER_TEMP/image" "$RUNNER_TEMP/round-trip-verified"
@@ -103,7 +113,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.target == 'vhd'
         with:
-          name: image-${{ needs.offline.outputs.image }}
+          name: image-nixos
           path: ${{ runner.temp }}/image/
           if-no-files-found: error
           compression-level: 0

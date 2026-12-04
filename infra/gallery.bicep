@@ -4,6 +4,10 @@ targetScope = 'resourceGroup'
 param location string
 @description('Gallery name selected by the adopter.')
 param galleryName string
+@description('Append definitions without replacing an adopter existing gallery.')
+param existingGallery bool = false
+@description('Create the separate fixed-VHD publisher; disable for a definitions-only append stack.')
+param manageDiskPublisher bool = true
 type ImageDefinition = {
   name: string
   publisher: string
@@ -27,7 +31,7 @@ param githubOidcSubject string
 @description('Optional adopter tags; none are prescribed.')
 param tags object = {}
 
-module gallery 'br/public:avm/res/compute/gallery:0.9.5' = {
+module gallery 'br/public:avm/res/compute/gallery:0.9.5' = if (!existingGallery) {
   name: '${deployment().name}-gallery'
   params: {
     name: galleryName
@@ -37,7 +41,7 @@ module gallery 'br/public:avm/res/compute/gallery:0.9.5' = {
     // Omit sharingProfile: normal private RBAC needs no sharing feature.
   }
 }
-module publisher 'br/public:avm/res/managed-identity/user-assigned-identity:0.6.0' = {
+module publisher 'br/public:avm/res/managed-identity/user-assigned-identity:0.6.0' = if (manageDiskPublisher) {
   name: '${deployment().name}-identity'
   params: {
     name: publishIdentityName
@@ -72,11 +76,12 @@ resource versionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = [for
   }
 }]
 module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = [for (def, i) in imageDefinitions: {
-  // Preserve the original single-definition deployment name at index zero.
-  name: i == 0 ? '${deployment().name}-definition' : '${deployment().name}-definition-${i}'
+  // Keep the original bootstrap name; append stacks need bounded names because
+  // deployment stacks add a suffix before this module name (ARM maximum: 64).
+  name: existingGallery ? 'image-definition-${uniqueString(galleryName, def.name)}' : (i == 0 ? '${deployment().name}-definition' : '${deployment().name}-definition-${i}')
   params: {
     name: def.name
-    galleryName: gallery.outputs.name
+    galleryName: galleryName
     location: location
     identifier: { publisher: def.publisher, offer: def.offer, sku: def.sku }
     osState: def.osState
@@ -89,15 +94,16 @@ module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = [for (def, i
     tags: tags
     enableTelemetry: false
     // A direct-gallery builder must get its own identity in its builder bootstrap.
-    roleAssignments: def.diskUploader ? [{
+    roleAssignments: (def.diskUploader && manageDiskPublisher) ? [{
       name: guid(resourceId('Microsoft.Compute/galleries/images', galleryName, def.name), versionRole[i].id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', publishIdentityName))
-      principalId: publisher.outputs.principalId
+      principalId: publisher!.outputs.principalId
       principalType: 'ServicePrincipal'
       roleDefinitionIdOrName: versionRole[i].id
     }] : []
   }
+  dependsOn: [gallery]
 }]
-resource uploadRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+resource uploadRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (manageDiskPublisher) {
   name: guid(resourceGroup().id, publishIdentityName, 'upload')
   properties: {
     roleName: '${publishIdentityName}-disk-uploader'
@@ -118,19 +124,19 @@ resource uploadRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
     }]
   }
 }
-resource uploadAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource uploadAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (manageDiskPublisher) {
   name: guid(resourceGroup().id, publishIdentityName, 'upload-assignment')
   properties: {
-    principalId: publisher.outputs.principalId
+    principalId: publisher!.outputs.principalId
     principalType: 'ServicePrincipal'
-    roleDefinitionId: uploadRole.id
+    roleDefinitionId: uploadRole!.id
   }
 }
-output identityClientId string = publisher.outputs.clientId
-output identityPrincipalId string = publisher.outputs.principalId
-output identityResourceId string = publisher.outputs.resourceId
+output identityClientId string = manageDiskPublisher ? publisher!.outputs.clientId : ''
+output identityPrincipalId string = manageDiskPublisher ? publisher!.outputs.principalId : ''
+output identityResourceId string = manageDiskPublisher ? publisher!.outputs.resourceId : ''
 // Compatibility output for the original first definition; use the array for new clients.
 output imageDefinitionId string = definition[0].outputs.resourceId
 output imageDefinitionIds array = [for (def, i) in imageDefinitions: definition[i].outputs.resourceId]
 output versionRoleIds array = [for (def, i) in imageDefinitions: versionRole[i].id]
-output galleryId string = gallery.outputs.resourceId
+output galleryId string = resourceId('Microsoft.Compute/galleries', galleryName)

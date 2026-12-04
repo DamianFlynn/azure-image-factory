@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Ubuntu Packer adapter
+
+- Add a pinned Ubuntu 24.04 LTS Gen2 spec, checksum-pinned Linux Packer/Azure plugin installer, minimal update/tool baseline and supported cloud-init/agent deprovisioning.
+- Execute literal format/fixture-validation/script-lint/input-attestation instructions without Azure in the existing required offline check; preserve all NixOS jobs and both per-image CI artifacts.
+- Add protected main-only OIDC direct-gallery building with a separate scoped identity, one runner-address SSH allow rule, bounded resource inventory, independent prefix/type/scope-checked cleanup and intentional pre-capture failure mode.
+- Add definitions-only append bootstrap and an explicit compute/network/deployment lifecycle role at the dedicated build group plus version rights on Ubuntu's definition, with no identity fallback or subscription grant.
+- Document input-request versus captured-image provenance, exposure, failure recovery and Packer licensing. Real Azure acceptance is pending, not implied by source/CI; Windows/AVD remain separate.
+
 ### Multi-image foundation
 
 - Add editable image specs, strict dependency-free schema validation and a common catalogue/build/release interface; the NixOS spec controls disk sizing instead of a factory-wide 32-GiB constant.
