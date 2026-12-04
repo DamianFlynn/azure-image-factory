@@ -127,6 +127,8 @@ class MultiImage(unittest.TestCase):
             self.assertIn('      image:', text)
             self.assertNotIn('name: nixos-image', text)
         self.assertIn('scripts/build.py --image', ci)
+        self.assertIn('Verify the compressed artifact round trip without Azure', ci)
+        self.assertIn('scripts/artifact.py verify', ci)
         self.assertIn('python3 scripts/release.py', pub)
         self.assertNotIn('gh release create "nixos/', pub)
         self.assertIn('scripts/catalog.py select', pub)

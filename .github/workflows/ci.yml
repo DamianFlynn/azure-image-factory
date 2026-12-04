@@ -91,6 +91,15 @@ jobs:
           IMAGE_ID: ${{ needs.offline.outputs.image }}
           IMAGE_VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
         run: python3 scripts/build.py --image "$IMAGE_ID" --version "$IMAGE_VERSION"
+      - name: Verify the compressed artifact round trip without Azure
+        if: matrix.target == 'vhd'
+        env:
+          IMAGE_ID: ${{ needs.offline.outputs.image }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 scripts/artifact.py verify "$RUNNER_TEMP/image" "$RUNNER_TEMP/round-trip-verified"
+          python3 scripts/catalog.py verify-manifest --image "$IMAGE_ID" --manifest "$RUNNER_TEMP/round-trip-verified/manifest.json"
+          python3 -m json.tool "$RUNNER_TEMP/round-trip-verified/manifest.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.target == 'vhd'
         with:
