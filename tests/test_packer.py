@@ -16,7 +16,9 @@ installer = load('packer_installer_tests', 'scripts/install-packer.py')
 
 class Packer(unittest.TestCase):
     def env(self):
-        return dict(GITHUB_REPOSITORY='example/factory', GITHUB_SHA='a' * 40,
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        return dict(RUNNER_TEMP=scratch.name, GITHUB_REPOSITORY='example/factory', GITHUB_SHA='a' * 40,
                     GITHUB_RUN_ID='1', BUILD_RUN_ID='1', GITHUB_RUN_ATTEMPT='1',
                     AZURE_SUBSCRIPTION_ID='example-subscription',
                     IMAGE_RESOURCE_GROUP='retained-gallery', PACKER_BUILD_RESOURCE_GROUP='exclusive-build',
@@ -86,8 +88,11 @@ class Packer(unittest.TestCase):
             azure.cleanup('ifexample')
             ids = [args.args[-1] for args in call.call_args_list]
             self.assertEqual(ids, [resources[i]['id'] for i in [1, 2, 0]])
+        azure = adapter.Azure(self.env())
         with patch.object(azure, 'inventory', return_value=[self.resource()]), patch.object(azure, 'call', side_effect=RuntimeError('ambiguous')) as call:
             with self.assertRaises(RuntimeError):
+                azure.cleanup('ifexample')
+            with self.assertRaisesRegex(RuntimeError, 'Previously attempted deletion'):
                 azure.cleanup('ifexample')
             self.assertEqual(call.call_count, 1)
 

@@ -90,6 +90,7 @@ class Azure:
         self.group = env['PACKER_BUILD_RESOURCE_GROUP']
         self.location = env['IMAGE_LOCATION']
         self.gallery_group = env['IMAGE_RESOURCE_GROUP']
+        self.directory = Path(env['RUNNER_TEMP'])
         if self.group.lower() == self.gallery_group.lower():
             raise ValueError('Temporary build group must be separate from the retained gallery group')
 
@@ -110,12 +111,19 @@ class Azure:
 
     def cleanup(self, prefix):
         resources = owned(self.inventory(), self.group, prefix)
+        ledger_path = self.directory / 'cleanup-intents.json'
+        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
+        live = {r['id'] for r in resources}
+        if any(identifier in live for identifier in ledger):
+            raise RuntimeError('Previously attempted deletion still appears in inventory; inspect outcome, do not replay')
         for kind in TYPES:
             for resource in resources:
                 if resource['type'].lower() == kind.lower():
-                    # No replay after an ambiguous deletion; the caller checks live
-                    # inventory before any subsequent recovery invocation.
+                    ledger[resource['id']] = dict(startedAt=time.time(), outcome='pending')
+                    write(ledger_path, ledger)
                     self.call('resource', 'delete', '--ids', resource['id'])
+                    ledger[resource['id']].update(finishedAt=time.time(), outcome='returned-success')
+                    write(ledger_path, ledger)
         if self.inventory():
             raise RuntimeError('Build group is not empty after cleanup')
 
@@ -130,6 +138,8 @@ def build(value, image, env, root, fail=False):
     azure = Azure(env)
     run_prefix = prefix(env)
     status = dict(image=image, buildPrefix=run_prefix, startedAt=time.time(),
+                  subscription=azure.subscription, buildResourceGroup=azure.group,
+                  runId=env['GITHUB_RUN_ID'], runAttempt=env['GITHUB_RUN_ATTEMPT'],
                   inventory=[], deliberateFailure=fail, cleanupComplete=False)
     raw_log = root / 'packer-private-output.txt'
     process = None
@@ -159,6 +169,7 @@ def build(value, image, env, root, fail=False):
     write(root / 'runtime.pkrvars.json', variables)
     status['runnerCidr'] = variables['runner_cidr']
     output = None
+    write(root / 'import-status.json', status)
     try:
         output = raw_log.open('w')
         raw_log.chmod(0o600)
@@ -181,7 +192,8 @@ def build(value, image, env, root, fail=False):
                     for rule in rules:
                         if rule['direction'] == 'Inbound' and rule['access'] == 'Allow':
                             sources = rule.get('sourceAddressPrefixes') or [rule.get('sourceAddressPrefix')]
-                            if sources != [variables['runner_cidr']] or rule.get('destinationPortRange') != '22':
+                            if (sources != [variables['runner_cidr']] or rule.get('destinationPortRange') != '22'
+                                    or rule.get('protocol', '').lower() != 'tcp'):
                                 raise ValueError('Unexpected Packer ingress: refusing a broader inbound allowance')
                             status['runnerIngressVerified'] = True
                     seen[resource['id']]['securityRules'] = rules
@@ -252,7 +264,16 @@ if __name__ == '__main__':
     if args.command == 'prepare':
         write(args.directory / 'request.json', request(args.image, args.version, env))
     elif args.command == 'cleanup':
-        Azure(env).cleanup(prefix(env))
+        azure = Azure(env)
+        status_path = azure.directory / 'import-status.json'
+        if status_path.exists():
+            intent = json.loads(status_path.read_text())
+            if (intent['buildPrefix'] != prefix(env) or intent['subscription'] != azure.subscription
+                    or intent['buildResourceGroup'] != azure.group):
+                raise ValueError('Cleanup intent does not belong to this exact run and target')
+            azure.cleanup(prefix(env))
+        elif azure.inventory():
+            raise ValueError('No build intent: refusing to adopt/delete existing resources')
         print('Build group empty')
     else:
         value = json.loads((args.directory / 'request.json').read_text())

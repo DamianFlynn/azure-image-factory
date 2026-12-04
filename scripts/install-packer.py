@@ -42,9 +42,14 @@ def install(destination):
         path.write_bytes(unpack(data, pin['sha256'], pin['binary']))
         path.chmod(0o700)
     env = dict(os.environ, PACKER_PLUGIN_PATH=str(destination / 'plugins'), CHECKPOINT_DISABLE='1')
+    core = subprocess.run([str(destination / 'packer'), 'version'], env=env, check=True, capture_output=True, text=True).stdout.splitlines()[0]
+    plugin = json.loads(subprocess.run([str(destination / pins['azure']['binary']), 'describe'],
+        env=env, check=True, capture_output=True, text=True).stdout)
+    if core != 'Packer v' + pins['packer']['version'] or plugin['version'].lstrip('v') != pins['azure']['version']:
+        raise ValueError('Actual binary versions differ from reviewed tool metadata')
     subprocess.run([str(destination / 'packer'), 'plugins', 'install', '--path',
                     str(destination / pins['azure']['binary']), 'github.com/hashicorp/azure'], env=env, check=True)
-    subprocess.run([str(destination / 'packer'), 'version'], env=env, check=True)
+    print(core + '; Azure plugin ' + plugin['version'])
 
 
 if __name__ == '__main__':

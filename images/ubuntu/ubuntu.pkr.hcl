@@ -78,9 +78,8 @@ source "azure-arm" "ubuntu" {
     image_version        = var.version
     storage_account_type = "Standard_LRS"
     target_region {
-      name                 = var.location
-      replicas             = 1
-      storage_account_type = "Standard_LRS"
+      name     = var.location
+      replicas = 1
     }
   }
 }

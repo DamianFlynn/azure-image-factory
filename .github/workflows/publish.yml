@@ -137,6 +137,7 @@ jobs:
           name: publication-status
           path: |
             ${{ runner.temp }}/import-status.json
+            ${{ runner.temp }}/cleanup-intents.json
             ${{ runner.temp }}/published-manifest.json
             ${{ runner.temp }}/build.log
           if-no-files-found: ignore
