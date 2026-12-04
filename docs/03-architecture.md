@@ -2,7 +2,7 @@
 
 ## 1. Goals, context and scope
 
-Produce inspectable NixOS image artifacts without Azure access, then make an explicit authorized publication to the adopter's private gallery. Keep environment configuration outside reusable code. Consumers deploy immutable IDs; they do not compile Nix during VM deployment. This factory is not a fleet manager, compliance certification, Marketplace offer, VM agent-support guarantee or general-purpose Azure landing zone.
+Manage editable per-image specifications with shared catalogue, numeric versioning, typed provenance and protected publication to an adopter's private gallery. The implemented NixOS adapter produces inspectable VHDs without Azure access; future cloud builders have a separate privileged execution boundary. Keep environment configuration outside reusable code. Consumers deploy immutable IDs; they do not compile Nix during VM deployment. This factory is not a fleet manager, compliance certification, Marketplace offer, VM agent-support guarantee or general-purpose Azure landing zone.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
 
 ## 2. Constraints
 
-Only x86_64 Linux Gen2, generalized OS, 32-GiB disk and Standard security are supplied. Secure Boot/Trusted Launch and accelerated networking are not qualified. The pin is a specific NixOS 26.05 revision chosen from its public maintained branch at publication preparation, not inherited from a prior binary. GitHub-hosted Linux runners must support KVM and have enough space. Package outputs are fetched from the public Nix cache or built; reproducible **inputs** are claimed, not byte-identical independently built VHD filesystems.
+Only NixOS x86_64 Linux Gen2, generalized OS and Standard security are implemented today. Its spec defaults to 32 GiB and drives the flake/verifier; that size is not a factory-wide constant. The shared gallery/spec contract represents other OS/security/architecture combinations without claiming their builders or acceptance. Secure Boot/Trusted Launch and accelerated networking are not qualified. The pin is a specific NixOS 26.05 revision chosen from its public maintained branch at publication preparation, not inherited from a prior binary. GitHub-hosted Linux runners must support KVM and have enough space. Package outputs are fetched from the public Nix cache or built; reproducible **inputs** are claimed, not byte-identical independently built VHD filesystems.
 
 NixOS is not on Microsoft's supported Azure Linux distribution list. Standard upstream cloud-init and Azure Linux agent are present; extra community monitoring/security agents are intentionally not integrated. A [separate public community project](05-how-to.md#community-agent-project-separate-and-optional) is available for independent evaluation, not included in this dependency graph.
 
@@ -31,16 +31,20 @@ Use nixpkgs' public Azure image builder for partitioning/Hyper-V drivers/fixed-V
 
 | Path | Responsibility |
 | --- | --- |
-| `flake.nix`, `flake.lock` | Locked build graph and exported image modules |
+| `images/*/image.json`, `schemas/` | Per-image contract and typed provenance schemas |
+| `scripts/factory.py`, `catalog.py`, `build.py`, `release.py` | Catalogue/validation, safe adapter selection and common version/release policy |
+| `flake.nix`, `flake.lock` | NixOS locked build graph and exported image modules |
 | `images/nixos/modules/` | Access, identity, login and optional Tailscale/Docker |
 | `images/nixos/site.nix` | Adopter-only overlay |
 | `images/nixos/build.sh`, `scripts/artifact.py` | Build and fixed-VHD/hash contract |
 | `.github/workflows/ci.yml` | Offline guard, Bicep compile, Nix evaluation, hosted VM and VHD artifact |
-| `infra/gallery.bicep` | Bootstrap gallery, definition, UAMI/FIC and two RBAC roles |
+| `infra/gallery.bicep` | One gallery, many typed definitions, uploader UAMI/FIC, stable per-definition version roles and disk role |
 | `scripts/trust-build.py`, `publish.yml` | Main/source/run trust checks and OIDC gate |
 | `scripts/publish-managed-disks.py` | Upload, revoke, immutable import, replication and guarded cleanup |
 
-## 5. Runtime view: build and publication
+## 5. Runtime view: implemented NixOS build and publication
+
+This fixed-VHD sequence is one adapter, not a requirement that every future builder upload a local disk. A direct-gallery builder must supply its own resource/tool provenance, identity and acceptance. See [builder selection](builders.md) and [adding images](adding-images.md).
 
 ```mermaid
 sequenceDiagram

@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ['docs/01-getting-started.md', 'docs/tutorial/02-customize.md']
+PAGES = ['docs/images/nixos.md', 'docs/tutorial/02-customize.md']
 PATTERN = re.compile(r'<!-- tutorial: (shell|console|interactive) -->\n```(?:bash|python)\n(.*?)```', re.S)
 
 

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+import factory
 
 def redact(text):
     text = re.sub(r'https://[^\s<>\"\']+', '<redacted-uri>', text)
@@ -65,10 +66,13 @@ class Publisher:
         if not shutil.which('azcopy'):
             raise RuntimeError('Hosted runner must provide AzCopy v10; no writes performed')
         manifest = json.loads((self.root / 'verified/manifest.json').read_text())
+        spec = factory.validate_manifest(manifest, self.env.get('IMAGE_ID', 'nixos'))
+        if manifest['artifactType'] != 'fixed-vhd' or spec['gallery']['name'] != self.definition:
+            raise ValueError('Selected spec does not match disk publisher target')
         assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', manifest['version'])
         assert (manifest['hyperVGeneration'], manifest['securityType'], manifest['osState'],
                 manifest['architecture']) == ('V2', 'Standard', 'Generalized', 'x86_64')
-        assert manifest['schemaVersion'] == 1 and manifest['stateDiskIncluded'] is False
+        assert manifest['schemaVersion'] == 2 and manifest['stateDiskIncluded'] is False
         assert [d['file'] for d in manifest['disks']] == ['os.vhd']
         assert [d['lun'] for d in manifest['disks']] == [None]
         for disk in manifest['disks']:

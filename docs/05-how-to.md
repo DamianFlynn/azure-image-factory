@@ -9,7 +9,7 @@ Use the variables from the [publishing tutorial](tutorial/03-publish.md). These 
 
 ```bash
 export VERSION='0.1.1'
-gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f version="$VERSION"
+gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f image="$IMAGE" -f version="$VERSION"
 gh run list --repo "$REPOSITORY" --workflow ci.yml --branch main --event workflow_dispatch --limit 3
 ```
 
@@ -19,41 +19,20 @@ gh run list --repo "$REPOSITORY" --workflow ci.yml --branch main --event workflo
 ```bash
 export BUILD_RUN_ID='<reviewed-successful-current-main-run-ID>'
 gh variable set IMAGE_FACTORY_PUBLISH_ENABLED --repo "$REPOSITORY" --body true
-gh workflow run publish.yml --repo "$REPOSITORY" --ref main -f enablePublish=true -f buildRunId="$BUILD_RUN_ID"
+gh workflow run publish.yml --repo "$REPOSITORY" --ref main -f image="$IMAGE" -f enablePublish=true -f buildRunId="$BUILD_RUN_ID"
 ```
 
-Expect a new immutable version and `nixos/0.1.1` release. Rebuild if main moved; do not overwrite a version or use a workflow rerun as a new release. Use patch numbers for compatible changes, minor numbers for breaking changes while 0.x. Repeat the [independent confirmation](tutorial/03-publish.md#11-confirm-the-result-independently) before promoting consumers.
+Expect a new immutable version and `<image>/0.1.1` release (`nixos/0.1.1` for the implemented image). Rebuild if main moved; do not overwrite a version or use a workflow rerun as a new release. Use patch numbers for compatible changes, minor numbers for breaking changes while 0.x. Repeat the [independent confirmation](tutorial/03-publish.md#11-confirm-the-result-independently) before promoting consumers.
 
 ## Add another image definition
 
-For a second **NixOS profile with the same Linux x64 V2 Standard OS-only contract**, use another definition name in the same gallery. For example, keep your old definition while starting `nixos-tools`:
+Follow [adding an image](adding-images.md): implement a distinct spec, inputs, adapter mapping and tests, then regenerate the **whole** `imageDefinitions` parameter file. Preview/apply it to the existing bootstrap stack using the [publishing commands](tutorial/03-publish.md#6-preview-the-gallery-and-identity), preserving every definition you still manage. Select the image ID in both workflows; there is no repository-wide definition variable to switch.
 
-```bash
-export DEFINITION='nixos-tools'
-az deployment group what-if --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
-  --name second-definition-review --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER"
-```
-
-Review the new definition and its narrow version-writer role/assignment. This reuses the gallery, publisher and upload role; do not accept unrelated changes. Apply to the existing bootstrap stack:
-
-```bash
-az stack group create --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
-  --name image-bootstrap --template-file infra/gallery.bicep \
-  --parameters location="$LOCATION" galleryName="$GALLERY" imageDefinitionName="$DEFINITION" \
-  publishIdentityName="$IDENTITY" githubOidcSubject="$OIDC_SUBJECT" imagePublisher="$PUBLISHER" \
-  --action-on-unmanage detachAll --deny-settings-mode none --yes
-gh variable set IMAGE_DEFINITION_NAME --repo "$REPOSITORY" --body "$DEFINITION"
-```
-
-The previous definition and its role resources are **detached and retained**, not deleted, because this single-definition stack now inventories the new one. Record both inventories; do not mistake the stack for a multi-definition reconciler. Build the desired site profile on main, then cut/publish a version using the recipe above. Expect the new definition ID in the published manifest. Switching the repository variable changes the publication destination, not the operating system being built.
-
-A different OS, architecture or disk contract needs a separate builder, tests and publisher validation; these commands do not turn this factory into a Windows/Ubuntu builder. This second-definition update is guidance, not an exercised Azure qualification.
+The catalogue/infra contract supports heterogeneous Linux/Windows definitions, but only the NixOS adapter is implemented today. A second NixOS profile also needs a distinct flake/adapter mapping; copying its spec alone still builds nothing new. Do not silently detach another definition by deploying only the new entry. `detachAll` retains resources removed from inventory; it does not delete or migrate them. This is operator guidance, not new Azure qualification.
 
 ## Update nixpkgs or public modules
 
-Change the full revision in `flake.nix` after reviewing public upstream changes, regenerate `flake.lock` on a trusted Linux Nix runner, and commit both together. Use `nix flake lock` only during an intentional update; production builds use `--no-update-lock-file`. Pin changes alter software and invalidate claims made for older binaries. Re-run hosted tests and a new VHD build; Azure requalification is required for promotion. Public AVM versions are explicit registry tags; change them in a dedicated reviewed PR, compile and review a fresh preview before applying.
+Change the full revision in `flake.nix` after reviewing public upstream changes, regenerate `flake.lock` on a trusted Linux Nix runner, update the matching `baseImage.version` in `images/nixos/image.json`, and commit all three together. Use `nix flake lock` only during an intentional update; production builds use `--no-update-lock-file`. Pin changes alter software and invalidate claims made for older binaries. Re-run hosted tests and a new VHD build; Azure requalification is required for promotion. Public AVM versions are explicit registry tags; change them in a dedicated reviewed PR, compile and review a fresh preview before applying.
 
 ## Roll back a consumer
 

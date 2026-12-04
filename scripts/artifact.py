@@ -8,6 +8,9 @@ import re
 import shutil
 import subprocess
 import sys
+# Also support the tutorial's explicit importlib file load from repository root.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory
 
 
 def digest(path):
@@ -27,27 +30,21 @@ def inspect(path):
     if (footer[:8] != b'conectix' or int.from_bytes(footer[60:64], 'big') != 2
             or virtual % (1024 * 1024) or size != virtual + 512):
         raise ValueError('Not a fixed, MiB-aligned VHD')
-    if virtual > 64 * 1024**3:
+    if virtual > 4095 * 1024**3:
         raise ValueError('Image exceeds contract limit')
     return {'file': 'os.vhd', 'lun': None, 'bytes': size,
             'virtualBytes': virtual, 'sha256': digest(path)}
 
 
 def create(directory, version):
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
-        raise ValueError('Version must be three nonnegative integers')
-    manifest = {
-        'schemaVersion': 1, 'version': version,
-        'repository': os.environ['GITHUB_REPOSITORY'],
-        'commit': os.environ['GITHUB_SHA'], 'buildRunId': os.environ['GITHUB_RUN_ID'],
-        'architecture': 'x86_64', 'hyperVGeneration': 'V2',
-        'securityType': 'Standard', 'osState': 'Generalized',
-        'stateDiskIncluded': False, 'stateFileSystemLabel': os.environ['STATE_LABEL'],
+    image = os.environ.get('IMAGE_ID', 'nixos')
+    details = {
+        'stateFileSystemLabel': os.environ['STATE_LABEL'],
         'lockSha256': digest('flake.lock'),
         'nixVersion': subprocess.check_output(['nix', '--version'], text=True).strip(),
         'nixpkgsRevision': json.loads(Path('flake.lock').read_text())['nodes']['nixpkgs']['locked']['rev'],
-        'disks': [inspect(directory / 'os.vhd')],
     }
+    manifest = factory.manifest(image, version, os.environ, details, [inspect(directory / 'os.vhd')])
     (directory / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
@@ -60,12 +57,15 @@ def require_space(destination, allocation_bytes):
 
 def verify(directory, destination):
     manifest = json.loads((directory / 'manifest.json').read_text())
+    spec = factory.validate_manifest(manifest, os.environ.get('IMAGE_ID', 'nixos'))
+    if manifest['artifactType'] != 'fixed-vhd':
+        raise ValueError('This adapter verifies fixed VHDs only')
     if manifest['repository'] != os.environ['GITHUB_REPOSITORY'] or manifest['commit'] != os.environ['GITHUB_SHA']:
         raise ValueError('Artifact source differs from trusted workflow commit')
-    if manifest['buildRunId'] != os.environ['BUILD_RUN_ID'] or manifest['lockSha256'] != digest('flake.lock'):
+    if manifest['buildRunId'] != os.environ['BUILD_RUN_ID']:
         raise ValueError('Artifact run or lock differs')
     disk, = manifest['disks']
-    if disk['file'] != 'os.vhd' or not 512 < disk['bytes'] <= 64 * 1024**3 + 512:
+    if disk['file'] != 'os.vhd' or not 512 < disk['bytes'] <= factory.disk_bytes(spec) + 512:
         raise ValueError('Invalid disk contract')
     require_space(destination, 0)
     destination.mkdir(parents=True, exist_ok=False)

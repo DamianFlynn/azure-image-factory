@@ -1,62 +1,65 @@
 # Azure Image Factory
 
-Build your own NixOS Linux image, then publish it to your Azure Compute Gallery. You describe packages and settings in a small configuration file; GitHub Actions builds the disk and Azure deploys VMs from an exact image version.
+Build and version Azure VM images from **per-image specifications**. Each image chooses its operating system, builder, disk size, generation, security contract and gallery identity; the factory shares catalogue validation, provenance, release naming and a protected publication gate.
 
 ![A conceptual assembly line producing generic disk images, drawn in navy and teal on cream](docs/assets/hero.png)
 
 *Concept illustration, not a deployment diagram.*
 
-## What you get
+## Choose your image
 
-- A **32-GiB, x86_64, Gen2 OS disk** with NixOS, UEFI boot and Standard Azure security.
-- Cloud-init and the Azure Linux agent for Azure provisioning; key-only SSH and a `sysadmin` administrator with sudo.
-- Git, curl, jq, Vim, tmux, htop, ripgrep, rsync and DNS tools; interactive login conveniences that stay quiet for automation.
-- A single place to add your packages and settings: [`images/nixos/site.nix`](images/nixos/site.nix).
-- Optional Tailscale, Docker and a consumer-owned labelled state disk, all off/absent by default.
-- Pinned inputs, hosted VM tests and a build manifest recording source, lock and disk hashes.
+| Image | Specification and tutorial | Current evidence |
+| --- | --- | --- |
+| **NixOS** | [32-GiB default spec](images/nixos/image.json), [build and inspect](docs/images/nixos.md), [customize](docs/tutorial/02-customize.md) | No-auth Actions/local VHD, configuration and QEMU fixture checks; historical OS-only Azure import, first boot and guest-agent Ready on 2026-12-03 |
+| **Ubuntu LTS** | Packer `azure-arm` selected; implementation is the next stage | No template, build or Azure acceptance claimed yet |
+| **Windows** | Packer selected; Windows Server and AVD need distinct specifications | Not implemented/qualified yet; AVD requires separate licensing and acceptance |
 
-> **Status:** experimental, community maintained, no SLA. NixOS is not a Microsoft-supported Azure distribution. Gen2 here is **Standard security, Secure Boot off**, not Trusted Launch. OS-only import, first boot and guest-agent Ready were qualified on Azure on 2026-12-03; Azure login-level acceptance remains unverified. [Exact scope and known limitations](docs/06-operations.md#azure-qualification--2026-12-03).
+**32 GiB is NixOS's editable default, not a factory-wide limit.** Its spec drives the flake disk size, artifact verification and generated gallery definition. NixOS's inputs remain in `images/nixos/`; additional images get their own directory and build inputs rather than sharing its overlay.
+
+> **Status:** experimental, community maintained, no SLA. NixOS is not a Microsoft-supported Azure distribution. Its current contract is x86_64, Gen2 **Standard security**, Secure Boot off, OS-only, key-only SSH. Historical Azure qualification does not qualify every new binary or the restructured bootstrap; Azure login-level acceptance remains unverified. [Exact evidence and limitations](docs/06-operations.md#azure-qualification--2026-12-03).
 
 ## Build your first image in 15 minutes
 
-**No Azure account, credentials or local Nix installation needed.**
+For the implemented NixOS image, **no Azure account, credentials or local Nix installation is needed**:
 
-1. Click **Fork**, open your fork and enable **Actions** if GitHub asks.
-2. Open **Actions → CI → Run workflow**. Choose `main`, set version to `0.1.0`, then run it.
-3. Open the run. The `nix (vhd)` job builds the disk, usually in about 10–15 minutes. Wait for all five CI jobs to pass; the local-tutorial rehearsal may take longer, especially with cold downloads.
-4. At the bottom of the run, download **nixos-image** within three days. Unzip it: you get `os.vhd.gz` and `manifest.json`.
-5. Open the manifest. Check your repository, the run's source commit and version `0.1.0`. You now have a built image—nothing has been created in Azure.
+1. Fork the repository, open your fork and enable **Actions** if asked.
+2. Open **Actions → CI → Run workflow**, choose `main`, **image `nixos`**, version `0.1.0`.
+3. Wait for all five CI jobs. The VHD job usually takes 10–15 minutes; cold downloads and the full tutorial rehearsal can take longer.
+4. Download **image-nixos** within three days. It contains `os.vhd.gz` and `manifest.json`.
+5. Check schema 2, `image`, `version`, your repository/commit/run, `specSha256`, `builderDetails` and disk digest. Nothing has been created in Azure.
 
-Want to build on your own Linux machine, inspect the VHD or boot the test VM? Follow [Build your first image](docs/01-getting-started.md), with exact commands and expected output. New to Nix? The [one-page primer](docs/02-concepts.md) explains the few terms you need.
+The [newcomer entry point](docs/01-getting-started.md) maps available images. The [complete NixOS tutorial](docs/images/nixos.md) installs Nix, builds/inspects the VHD and boots the interactive test fixture with exact Linux commands. It and the [site customization exercises](docs/tutorial/02-customize.md) run in hosted Linux CI, including a combined customized VHD. The [Nix primer](docs/02-concepts.md) explains the few concepts you need.
 
-## Make it yours
+## Edit the specification, then its build inputs
 
-Follow the [worked site.nix examples](docs/tutorial/02-customize.md) to add packages, a user and SSH public key, time zone/locale or your own module, and to toggle Tailscale/Docker or change the state label. The tutorial is executed in Linux CI, including a combined customized VHD build. Keep secrets out of the image.
+Start with [`images/nixos/image.json`](images/nixos/image.json): `osDiskGiB`, base pin and gallery identifier belong to that image. Packages, users, time zone and optional Docker/Tailscale remain in [`site.nix`](images/nixos/site.nix), off by default where applicable. A consumer-owned labelled state disk is not baked into the OS artifact. Keep secrets out of both spec and image.
 
-## Publish it to your gallery
+[Adding your own image](docs/adding-images.md) explains the schema, builder adapter, tests and definition contract. [Choosing a builder](docs/builders.md) explains Nix versus Packer, the Azure execution boundary and Packer's current licence. Packer execution is not implemented in this foundation stage; a spec alone is not a working builder.
 
-1. [Create a dedicated gallery and publishing identity](docs/tutorial/03-publish.md). You run the Bicep bootstrap once in your own subscription.
-2. Configure your fork's `image-publish` environment and the listed repository variables. Verify your repository's exact OIDC subject; no client secret is needed.
-3. Build your final **main** commit in Actions. Run **Publish image** with that successful CI run ID and the explicit publish opt-in.
-4. Expect a replicated, immutable gallery version and a GitHub release named `nixos/<version>` containing its published manifest.
+## Publish to your gallery
 
-This is public source, not a shared gallery service. Your fork does not inherit an Azure identity or a preconfigured publisher. If your overlay/publication metadata must be confidential, use a private import rather than expecting a private fork of a public repository.
+1. Review your specs and [generate the many-definition gallery bootstrap parameters](docs/tutorial/03-publish.md).
+2. Configure your fork's `image-publish` environment, exact OIDC subject and listed variables; no client secret is needed for the implemented publisher.
+3. Build the final **main** commit for the selected image, then dispatch **Publish image** with that image, successful CI run ID and explicit opt-in.
+4. Verification binds source, run, image, spec and builder artifact. The implemented VHD adapter imports/replicates and cleans up its owned temporary disk; a release `<image>/<version>` contains provenance.
 
-## Deploy a VM from it
+This is public source, not a shared gallery service. Your fork inherits neither Azure identities nor publisher configuration. Existing adopters must read the [bootstrap/schema migration notes](docs/adding-images.md#migrate-an-existing-adopter); updating the repository does not apply or modify Azure resources. Use a private import when overlays, runtime metadata or logs must remain confidential.
 
-Use [the VM walkthrough](docs/04-consuming.md) and [`examples/consumer.bicep`](examples/consumer.bicep). You supply your exact image-version ID, an existing NIC, VM size and your public SSH key; the guide shows the preview, deployment, agent/boot checks and login command. Keep a disposable VM until you have completed your own acceptance tests.
+## Deploy a VM from an exact version
+
+Follow the [VM walkthrough](docs/04-consuming.md), currently written for the NixOS Linux contract, with [`examples/consumer.bicep`](examples/consumer.bicep). Do not assume the Linux consumer example or its SSH acceptance is already a Windows test. Keep disposable compute until you complete your own image-specific acceptance, then deallocate it.
 
 ## How the pieces fit
 
 ```mermaid
 flowchart LR
-  S[Locked source] --> C[No-auth hosted CI]
-  C --> A[VHD and provenance artifact]
-  A --> G{Manual main-only gate}
-  G --> O[OIDC managed identity]
-  O --> D[Temporary managed-disk upload]
-  D --> V[Private gallery version]
-  V --> R[GitHub provenance release]
+  S[Per-image spec and pinned inputs] --> C[No-auth catalogue and adapter CI]
+  C --> A[Typed artifact and provenance]
+  A --> G{Manual main-only image gate}
+  G --> O[Scoped adopter identity]
+  O --> B[Builder-specific publication adapter]
+  B --> V[Version in that image's gallery definition]
+  V --> R[Image/version provenance release]
   V --> VM[Consumer deployment by exact ID]
 ```
 
@@ -64,15 +67,15 @@ flowchart LR
 
 | You want to… | Read |
 | --- | --- |
-| Build and inspect your first image | [Build tutorial](docs/01-getting-started.md) |
+| Select an image and build it | [Getting started](docs/01-getting-started.md), [NixOS tutorial](docs/images/nixos.md) |
 | Learn flake, lock, closure and generation | [Nix primer](docs/02-concepts.md) |
-| Add your packages, users and services | [Customization tutorial](docs/tutorial/02-customize.md) |
+| Change NixOS packages, users and services | [Customization](docs/tutorial/02-customize.md) |
+| Add another image or understand the spec | [Adding images](docs/adding-images.md), [builder choice and licensing](docs/builders.md) |
 | Publish your first gallery version | [Publishing tutorial](docs/tutorial/03-publish.md) |
-| Deploy and connect to a VM | [VM tutorial](docs/04-consuming.md) |
 | Release, roll back or remove resources | [Day-two recipes](docs/05-how-to.md) |
 | Diagnose a failure | [Troubleshooting](docs/06-operations.md#troubleshooting-symptom--cause--fix) |
-| Understand the design or exact settings | [Architecture](docs/03-architecture.md), [reference](docs/07-reference.md), [security](docs/09-security.md), [decisions](docs/adrs/00-index.md) |
+| Understand architecture and exact contracts | [Architecture](docs/03-architecture.md), [reference](docs/07-reference.md), [security](docs/09-security.md), [decisions](docs/adrs/00-index.md) |
 
-Additional monitoring/security agents are not included. There is a [separate, optional community project](docs/05-how-to.md#community-agent-project-separate-and-optional), not a flake input or a bundled integration.
+Additional monitoring/security agents are not included. A [separate, optional community project](docs/05-how-to.md#community-agent-project-separate-and-optional) is linked, not bundled or qualified by this factory.
 
-[Full documentation index](docs/00-index.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT licence](LICENSE) · [Provenance](PROVENANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md). The licence covers this project's code, not every package assembled into an image.
+[Documentation index](docs/00-index.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT licence](LICENSE) · [Provenance](PROVENANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md). The licence covers this project's code, not every package or builder assembled or used by an image.

@@ -1,6 +1,10 @@
 # Reference
 
-## Image modules and defaults
+## Catalogue and adapter contracts
+
+The spec schema is [image.schema.json](../schemas/image.schema.json), the manifest schema is [manifest.schema.json](../schemas/manifest.schema.json). `catalog.py list/show/validate/definitions/parameters/select/definition/tag/verify-manifest` exposes common policy. `scripts/build.py --image <id> --version <version>` dispatches a registered implemented adapter; only `nixos` currently builds. See [adding images](adding-images.md) and [builders/licensing](builders.md).
+
+## NixOS modules and defaults
 
 | Setting | Default / contract |
 | --- | --- |
@@ -15,15 +19,15 @@
 | State mount | optional `/srv/state`, label-based, nofail, 5-second device timeout, never formats |
 | Identity | persistent state if mounted at selection, otherwise OS fallback; root-only runtime links |
 | Generation/security | x86_64, Linux Generalized, V2, Standard (not Trusted Launch) |
-| OS disk | 32 GiB; max accepted upload contract 64 GiB plus 512-byte footer |
+| OS disk | `images/nixos/image.json` → `osDiskGiB`, default 32; flake and verifier require this exact size plus a 512-byte footer. Shared schema bound is 1–4095 GiB, not a promise of builder capacity/support. |
 | Login | fastfetch on interactive terminal SSH login only; Starship ASCII-safe with optional Nerd Font config |
 | Extra Azure guest agents | none beyond public nixpkgs cloud-init/waagent; optional future module integration intentionally not supplied |
 
 ## Bootstrap inputs and outputs
 
-`infra/gallery.bicep` is **resource-group scoped**. Mandatory: `location`, `galleryName`, `imageDefinitionName`, `publishIdentityName`, `githubOidcSubject`, `imagePublisher`. Optional: `imageOffer=nixos`, `imageSku=gen2`, `tags={}`. No default subscription, tenant, region, group or gallery points to any existing estate. Parent group is created by the adopter.
+`infra/gallery.bicep` is **resource-group scoped**. Mandatory: `location`, `galleryName`, nonempty `imageDefinitions`, `publishIdentityName`, `githubOidcSubject`. Optional: `tags={}`. Generate the definition array with `python3 scripts/catalog.py parameters`; each object has name/publisher/offer/SKU, OS type/state, architecture, generation, security type and `diskUploader`. No default subscription, tenant, region, group or gallery points to any existing estate. Parent group is created by the adopter.
 
-Outputs: `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionId`, `galleryId`. Version-role assignment is definition-scoped; upload assignment is group-scoped. Registry pins: gallery **0.9.5**, image **0.1.0**, user-assigned identity **0.6.0**, all `br/public:avm/res/...` with telemetry disabled. Native ARM role definitions/assignment are not disguised as AVM modules. No storage account or snapshot is part of bootstrap.
+Outputs: `identityClientId`, `identityPrincipalId`, `identityResourceId`, `imageDefinitionIds`, `versionRoleIds`, `galleryId`. Legacy `imageDefinitionId` means the first definition only. Each definition gets a stable version-writer role; only disk-upload definitions receive this publisher's assignment. Upload assignment is group-scoped. The three version actions are definition read, version read and version write; five disk actions are read, write, delete, beginGetAccess/action and endGetAccess/action. Registry pins: gallery **0.9.5**, image **0.1.0**, user-assigned identity **0.6.0**, all `br/public:avm/res/...` with telemetry disabled. Native ARM role definitions/assignment are not disguised as AVM modules. No storage account or snapshot is part of bootstrap.
 
 ## GitHub configuration
 
@@ -35,10 +39,9 @@ Outputs: `identityClientId`, `identityPrincipalId`, `identityResourceId`, `image
 | `AZURE_SUBSCRIPTION_ID` | Adopter target subscription |
 | `IMAGE_RESOURCE_GROUP` | Dedicated factory group |
 | `IMAGE_GALLERY_NAME` | Adopter gallery |
-| `IMAGE_DEFINITION_NAME` | Matching Linux V2 generalized definition |
 | `IMAGE_LOCATION` | One replication region |
 
-Environment: `image-publish`, main-only, reviewer protection where available. No repository secrets required. CI input `version`: three numeric components (PR builds use `0.0.<run_number>` and are never publishable). Publication inputs: `enablePublish` default false plus successful current-main `buildRunId`. CI's default token is read-only; publication's privileged job alone receives contents write/actions read/id-token write.
+Environment: `image-publish`, main-only, reviewer protection where available. No repository secrets required. Both workflows accept `image` (default `nixos`). CI input `version`: three canonical numeric components, each ≤2147483647 (PR builds use `0.0.<run_number>` and are never publishable). Publication inputs also include `enablePublish` default false plus successful current-main `buildRunId`. The definition is derived from the selected spec. CI's default token is read-only; publication's privileged job alone receives contents write/actions read/id-token write.
 
 ## Tags and enrollment
 
@@ -48,6 +51,6 @@ Optional VM tags `factory-tailscale-secret-uri` and `factory-tailscale-identity-
 
 ## Artifact and release contract
 
-`nixos-image` (three days) contains `os.vhd.gz` and JSON manifest. Manifest schema 1 records version, source repository/commit/build run, architecture, generation/security/osState, no data disk, state label, flake-lock SHA256, nixpkgs revision, Nix version and per-disk name/LUN/size/virtual size/SHA256. `os.vhd` has `lun=null`; arbitrary paths/archives are never extracted. Decompression is bounded by the disk size contract and content hashes are checked before Azure login.
+`image-<id>` (three days; currently `image-nixos`) contains adapter output and JSON manifest. Schema 2 shares image/version, source repository/commit/build run, spec SHA-256, builder, architecture, generation/security/state and disk contract. `builderDetails` holds Nix's state label, flake-lock SHA-256, nixpkgs revision and Nix version; other adapters need their own metadata. A `fixed-vhd` artifact has per-disk name/LUN/size/virtual size/SHA-256; a future `azure-gallery-version` capture has no fabricated local disk/hash. `os.vhd` has `lun=null`; arbitrary paths/archives are never extracted. Decompression is bounded by the disk size contract and content hashes are checked before Azure login.
 
-Publication adds exact `galleryImageVersionId`, region, replication result/profile, source disk IDs, build/publish run links and import route. GitHub release tag is `nixos/<version>`, targeted at the trusted source commit; only the manifest is attached. Source disks are deleted after completed replication and confirmed ownership. `publication-status` artifact (seven days) holds sanitized status/manifest, not credentials. The build VHD is not automatically distributed as a release asset.
+Publication adds exact `galleryImageVersionId`, region, replication result/profile, source disk IDs, build/publish run links and import route. GitHub release tag is `<image>/<version>`, targeted at the trusted source commit; only the manifest is attached. Source disks are deleted after completed replication and confirmed ownership. `publication-status` artifact (seven days) holds sanitized status/manifest, not credentials. The build VHD is not automatically distributed as a release asset.
