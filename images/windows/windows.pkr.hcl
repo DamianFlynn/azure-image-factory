@@ -65,7 +65,7 @@ source "azure-arm" "windows" {
   polling_duration_timeout     = "30m"
   shared_image_gallery_timeout = "30m"
   allowed_inbound_ip_addresses = [var.runner_cidr]
-  skip_create_build_key_vault   = true
+  skip_create_build_key_vault  = true
   // Standard Gen2 build; the destination retains only TrustedLaunchSupported,
   // not the base's confidential-computing capability. No TL/CVM VM is enabled.
   user_data     = base64encode(templatefile("images/windows/bootstrap.ps1", { runner_cidr = var.runner_cidr }))
