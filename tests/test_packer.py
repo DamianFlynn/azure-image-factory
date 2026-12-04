@@ -84,7 +84,7 @@ class Packer(unittest.TestCase):
         azure = adapter.Azure(self.env())
         resources = [self.resource(kind='Microsoft.Compute/disks'), self.resource(),
                      self.resource(kind='Microsoft.Network/networkInterfaces')]
-        with patch.object(azure, 'inventory', side_effect=[resources, []]), patch.object(azure, 'call') as call:
+        with patch.object(azure, 'inventory', side_effect=[resources, resources, [resources[2], resources[0]], [resources[0]], []]), patch.object(azure, 'call') as call:
             azure.cleanup('ifexample')
             ids = [args.args[-1] for args in call.call_args_list]
             self.assertEqual(ids, [resources[i]['id'] for i in [1, 2, 0]])

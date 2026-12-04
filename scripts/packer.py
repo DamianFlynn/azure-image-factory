@@ -119,6 +119,9 @@ class Azure:
         for kind in TYPES:
             for resource in resources:
                 if resource['type'].lower() == kind.lower():
+                    current = owned(self.inventory(), self.group, prefix)
+                    if resource['id'] not in {r['id'] for r in current}:
+                        continue  # VM deletion may have already removed its disk.
                     ledger[resource['id']] = dict(startedAt=time.time(), outcome='pending')
                     write(ledger_path, ledger)
                     self.call('resource', 'delete', '--ids', resource['id'])
@@ -173,7 +176,10 @@ def build(value, image, env, root, fail=False):
     try:
         output = raw_log.open('w')
         raw_log.chmod(0o600)
-        process = subprocess.Popen([env['PACKER_BIN'], 'build', '-color=false', '-on-error=cleanup',
+        # The explicit failure exercise tests our recovery against real leftovers,
+        # rather than only observing Packer's own successful cleanup.
+        on_error = 'abort' if fail else 'cleanup'
+        process = subprocess.Popen([env['PACKER_BIN'], 'build', '-color=false', '-on-error=' + on_error,
             '-var-file=' + str(root / 'runtime.pkrvars.json'), TEMPLATE], cwd=ROOT,
             stdout=output, stderr=subprocess.STDOUT,
             env=dict(env, PACKER_LOG='0', CHECKPOINT_DISABLE='1'), start_new_session=True)
