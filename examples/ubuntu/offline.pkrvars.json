@@ -1,0 +1,21 @@
+{
+  "subscription_id": "00000000-0000-0000-0000-000000000000",
+  "tenant_id": "00000000-0000-0000-0000-000000000000",
+  "client_id": "00000000-0000-0000-0000-000000000000",
+  "build_group": "offline-build",
+  "gallery_group": "offline-gallery",
+  "gallery_name": "offline_gallery",
+  "definition": "ubuntu-2404-gen2",
+  "location": "northeurope",
+  "version": "0.1.0",
+  "source_commit": "0000000000000000000000000000000000000000",
+  "build_prefix": "ifoffline",
+  "runner_cidr": "192.0.2.10/32",
+  "os_disk_gib": 32,
+  "base_publisher": "Canonical",
+  "base_offer": "ubuntu-24_04-lts",
+  "base_sku": "server",
+  "base_version": "24.04.202612030",
+  "oidc_request_url": "https://example.invalid/oidc",
+  "oidc_request_token": "offline-fixture-not-a-token"
+}

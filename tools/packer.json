@@ -1,0 +1,15 @@
+{
+  "platform": "linux_amd64",
+  "packer": {
+    "version": "1.16.3",
+    "url": "https://releases.hashicorp.com/packer/1.16.3/packer_1.16.3_linux_amd64.zip",
+    "sha256": "9d625866a239583652e6ea210234abfd6416a27459cd482e5a03a845b9726d6c",
+    "binary": "packer"
+  },
+  "azure": {
+    "version": "2.6.5",
+    "url": "https://releases.hashicorp.com/packer-plugin-azure/2.6.5/packer-plugin-azure_2.6.5_linux_amd64.zip",
+    "sha256": "9a4b8b4636e511e602938bc31dfe4a540f60bbda05298e89785d96e925e9ad1e",
+    "binary": "packer-plugin-azure_v2.6.5_x5.0_linux_amd64"
+  }
+}

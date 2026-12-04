@@ -7,6 +7,10 @@ on:
         type: string
         required: true
         default: nixos
+      exerciseFailure:
+        description: Ubuntu proof only - deliberately fail after SSH, before customization/capture
+        type: boolean
+        default: false
       enablePublish:
         description: Explicitly authorize Azure writes for this reviewed build
         type: boolean
@@ -18,11 +22,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: image-publication-${{ inputs.image }}
+  # The configured Packer group is exclusive: never overlap image builds.
+  group: image-publication
   cancel-in-progress: false
 jobs:
   verify:
     outputs:
+      builder: ${{ steps.select.outputs.builder }}
       definition: ${{ steps.select.outputs.definition }}
     permissions:
       contents: read
@@ -37,7 +43,10 @@ jobs:
       - id: select
         env:
           IMAGE_ID: ${{ inputs.image }}
-        run: python3 scripts/catalog.py select --image "$IMAGE_ID" >> "$GITHUB_OUTPUT"
+          EXERCISE_FAILURE: ${{ inputs.exerciseFailure }}
+        run: |
+          if [[ "$EXERCISE_FAILURE" == true && "$IMAGE_ID" != ubuntu ]]; then exit 1; fi
+          python3 scripts/catalog.py select --image "$IMAGE_ID" >> "$GITHUB_OUTPUT"
       - name: Validate trusted run before granting OIDC
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,6 +69,12 @@ jobs:
       BUILD_RUN_ID: ${{ inputs.buildRunId }}
       IMAGE_ID: ${{ inputs.image }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_CONFIG_DIR: ${{ runner.temp }}/azure-context
+      PACKER_AZURE_CLIENT_ID: ${{ vars.PACKER_AZURE_CLIENT_ID }}
+      PACKER_BUILD_RESOURCE_GROUP: ${{ vars.PACKER_BUILD_RESOURCE_GROUP }}
+      PACKER_BIN: ${{ runner.temp }}/packer-tools/packer
+      PACKER_PLUGIN_PATH: ${{ runner.temp }}/packer-tools/plugins
       IMAGE_RESOURCE_GROUP: ${{ vars.IMAGE_RESOURCE_GROUP }}
       IMAGE_GALLERY_NAME: ${{ vars.IMAGE_GALLERY_NAME }}
       IMAGE_DEFINITION_NAME: ${{ needs.verify.outputs.definition }}
@@ -78,14 +93,40 @@ jobs:
           run-id: ${{ inputs.buildRunId }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/download
-      - run: python3 scripts/artifact.py verify "$RUNNER_TEMP/download" "$RUNNER_TEMP/verified"
-      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
+      - if: needs.verify.outputs.builder == 'nix'
+        run: python3 scripts/artifact.py verify "$RUNNER_TEMP/download" "$RUNNER_TEMP/verified"
+      - if: needs.verify.outputs.builder == 'packer'
+        run: python3 scripts/packer.py verify --image "$IMAGE_ID" --directory "$RUNNER_TEMP/download"
+      - if: needs.verify.outputs.builder == 'packer'
+        run: python3 scripts/install-packer.py "$RUNNER_TEMP/packer-tools"
+      - name: Require this adapter's explicit adopter configuration
+        env:
+          BUILDER: ${{ needs.verify.outputs.builder }}
+        run: |
+          : "${AZURE_SUBSCRIPTION_ID:?}" "${AZURE_TENANT_ID:?}" "${IMAGE_RESOURCE_GROUP:?}" "${IMAGE_GALLERY_NAME:?}" "${IMAGE_LOCATION:?}"
+          if [[ "$BUILDER" == packer ]]; then
+            : "${PACKER_AZURE_CLIENT_ID:?}" "${PACKER_BUILD_RESOURCE_GROUP:?}"
+          fi
+      - id: azure-login
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          client-id: ${{ vars[needs.verify.outputs.builder == 'packer' && 'PACKER_AZURE_CLIENT_ID' || 'AZURE_CLIENT_ID'] }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Import, replicate and remove owned temporary disks
+        if: needs.verify.outputs.builder == 'nix'
         run: python3 scripts/publish-managed-disks.py
+      - name: Build Ubuntu directly into its gallery definition
+        if: needs.verify.outputs.builder == 'packer'
+        env:
+          EXERCISE_FAILURE: ${{ inputs.exerciseFailure }}
+        run: |
+          args=()
+          if [[ "$EXERCISE_FAILURE" == true ]]; then args+=(--failure); fi
+          python3 scripts/packer.py build --image "$IMAGE_ID" --directory "$RUNNER_TEMP/download" "${args[@]}"
+      - name: Independently recheck temporary build cleanup
+        if: always() && needs.verify.outputs.builder == 'packer' && steps.azure-login.outcome == 'success'
+        run: python3 scripts/packer.py cleanup --directory "$RUNNER_TEMP"
       - name: Record immutable release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,5 +138,6 @@ jobs:
           path: |
             ${{ runner.temp }}/import-status.json
             ${{ runner.temp }}/published-manifest.json
+            ${{ runner.temp }}/build.log
           if-no-files-found: ignore
           retention-days: 7

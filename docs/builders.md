@@ -8,11 +8,11 @@ The implemented NixOS adapter uses the pinned public nixpkgs Azure image builder
 
 Keep this builder: replacing Nix's declarative closure with imperative provisioning would lose its main advantage. Follow the [complete NixOS tutorial](images/nixos.md). Fixture tests are not Azure VHD boot tests; historical Azure first boot/agent evidence is bounded in [operations](06-operations.md#azure-qualification--2026-12-03).
 
-## Ubuntu and Windows: selected Packer route, not yet implemented
+## Ubuntu: Packer; Windows remains separate work
 
-Packer `azure-arm` is the selected next adapter for non-NixOS Linux and Windows. It offers direct Azure Compute Gallery output, explicit base/version/template control and familiar CI-side provisioning/logging. Windows needs its own restart/update/generalization, licensing and guest acceptance rather than an OS string changed in a Linux template. AVD is separate and is not authorized or qualified by this selection.
+Packer `azure-arm` is implemented for Ubuntu 24.04 LTS; Windows remains the selected next route after separate approval. It offers direct Azure Compute Gallery output, explicit base/version/template control and familiar CI-side provisioning/logging. Windows needs its own restart/update/generalization, licensing and guest acceptance rather than an OS string changed in a Linux template. AVD is separate and is not authorized or qualified by this selection.
 
-The foundation contains no Packer executable, plugin, template or Azure build job yet. Future implementation must pin/checksum the tool and plugin, pin the Marketplace image, validate offline, isolate the connected privileged build plane, use OIDC and narrow scoped identities, and prove both success and failure cleanup before production claims. A cloud build is not made safe merely by putting it in the same workflow as no-auth Nix CI.
+The [Ubuntu tutorial](images/ubuntu.md) explains the HCL, pinned/checksummed Linux tools/plugins, pinned Marketplace base, literal offline checks and manual OIDC build. Binaries are downloaded only onto the disposable builder, not bundled in Git or installed on the developer Mac. The connected build identity has an explicit lifecycle role only in its exclusive build group and version rights on its one definition. Runtime Azure acceptance is pending; both success and deliberate-failure cleanup must be proven before promotion. A cloud build is not made safe merely by putting it in the same workflow as no-auth Nix CI.
 
 ## Why not make Azure Image Builder the default?
 

@@ -28,7 +28,7 @@ Expect a new immutable version and `<image>/0.1.1` release (`nixos/0.1.1` for th
 
 Follow [adding an image](adding-images.md): implement a distinct spec, inputs, adapter mapping and tests, then regenerate the **whole** `imageDefinitions` parameter file. Preview/apply it to the existing bootstrap stack using the [publishing commands](tutorial/03-publish.md#6-preview-the-gallery-and-identity), preserving every definition you still manage. Select the image ID in both workflows; there is no repository-wide definition variable to switch.
 
-The catalogue/infra contract supports heterogeneous Linux/Windows definitions, but only the NixOS adapter is implemented today. A second NixOS profile also needs a distinct flake/adapter mapping; copying its spec alone still builds nothing new. Do not silently detach another definition by deploying only the new entry. `detachAll` retains resources removed from inventory; it does not delete or migrate them. This is operator guidance, not new Azure qualification.
+The catalogue/infra contract supports heterogeneous Linux/Windows definitions, with NixOS and Ubuntu adapters implemented today; Windows is not implemented. A second NixOS profile also needs a distinct flake/adapter mapping; copying its spec alone still builds nothing new. Do not silently detach another definition by deploying only the new entry. `detachAll` retains resources removed from inventory; it does not delete or migrate them. This is operator guidance, not new Azure qualification.
 
 ## Update nixpkgs or public modules
 

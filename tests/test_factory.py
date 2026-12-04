@@ -22,7 +22,7 @@ class MultiImage(unittest.TestCase):
 
     def test_registered_specs_and_parameters(self):
         specs = factory.catalog()
-        self.assertEqual([s['id'] for s in specs], ['nixos'])
+        self.assertEqual([s['id'] for s in specs], ['nixos', 'ubuntu'])
         generated = json.loads(subprocess.check_output(['python3', 'scripts/catalog.py', 'parameters'], cwd=ROOT))
         self.assertEqual(generated['parameters']['imageDefinitions']['value'], factory.definitions())
         self.assertEqual(factory.definitions()[0]['osType'], 'Linux')
@@ -77,15 +77,14 @@ class MultiImage(unittest.TestCase):
             factory.validate_manifest(bad, 'nixos')
 
     def test_cloud_capture_contract_does_not_invent_disk_hash(self):
-        spec = copy.deepcopy(factory.load_spec('nixos'))
-        spec.update(id='example-cloud', builder='packer')
-        value = self.manifest()
-        value.update(image='example-cloud', builder='packer', artifactType='azure-gallery-version', disks=[])
-        with patch.object(factory, 'load_spec', return_value=spec), patch.object(factory, 'digest', return_value=value['specSha256']):
-            factory.validate_manifest(value, 'example-cloud')
-            value['disks'] = [dict(file='os.vhd', lun=None, bytes=513, virtualBytes=1, sha256='b' * 64)]
-            with self.assertRaises(ValueError):
-                factory.validate_manifest(value, 'example-cloud')
+        import packer
+        spec = factory.load_spec('ubuntu')
+        value = factory.manifest('ubuntu', '0.1.0', dict(GITHUB_REPOSITORY='example/factory',
+            GITHUB_SHA='a' * 40, GITHUB_RUN_ID='1'), packer.details(spec), [])
+        factory.validate_manifest(value, 'ubuntu')
+        value['disks'] = [dict(file='os.vhd', lun=None, bytes=513, virtualBytes=1, sha256='b' * 64)]
+        with self.assertRaises(ValueError):
+            factory.validate_manifest(value, 'ubuntu')
 
     def test_release_binds_image_version_source_and_replication(self):
         value = self.manifest()
@@ -112,7 +111,7 @@ class MultiImage(unittest.TestCase):
         text = (ROOT / 'infra/gallery.bicep').read_text()
         self.assertIn('param imageDefinitions ImageDefinition[]', text)
         self.assertIn('for def in imageDefinitions', text)
-        self.assertIn('roleAssignments: def.diskUploader ?', text)
+        self.assertIn('roleAssignments: (def.diskUploader && manageDiskPublisher) ?', text)
         self.assertIn("resourceId('Microsoft.Compute/galleries/images', galleryName, def.name)", text)
         self.assertNotIn("guid(publisher.outputs.principalId", text)
         fixture = (ROOT / 'infra/tests/multiple-definitions.bicep').read_text()

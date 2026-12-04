@@ -90,6 +90,13 @@ def load_spec(image):
         rev = json.loads((ROOT / 'flake.lock').read_text())['nodes']['nixpkgs']['locked']['rev']
         if spec['baseImage'] != {'kind': 'nixpkgs', 'reference': 'github:NixOS/nixpkgs', 'version': rev}:
             raise ValueError('Nix base differs from locked nixpkgs')
+    elif (spec['id'], spec['operatingSystem'], spec['architecture'], spec['hyperVGeneration'],
+          spec['securityType'], spec['osState'], spec['baseImage']['kind'], spec['baseImage']['reference']) != (
+            'ubuntu', {'type': 'Linux', 'distribution': 'ubuntu', 'version': '24.04'},
+            'x86_64', 'V2', 'Standard', 'Generalized', 'marketplace', 'Canonical:ubuntu-24_04-lts:server'):
+        raise ValueError('Packer adapter currently maps only the Ubuntu 24.04 x64 Gen2 Standard contract')
+    elif spec['osDiskGiB'] < 32 or not re.fullmatch(r'24\.04\.\d{9}', spec['baseImage']['version']):
+        raise ValueError('Ubuntu needs at least 32 GiB and an exact Marketplace version pin')
     return spec
 
 
@@ -160,8 +167,12 @@ def validate_manifest(value, image):
             raise ValueError('Nix lock provenance differs')
         if not details.get('nixVersion') or not details.get('stateFileSystemLabel'):
             raise ValueError('Missing Nix adapter metadata')
-    elif value['artifactType'] != 'azure-gallery-version' or value['disks']:
-        raise ValueError('Cloud capture must not invent a local VHD/digest')
+    else:
+        if value['artifactType'] != 'azure-gallery-version' or value['disks']:
+            raise ValueError('Cloud capture must not invent a local VHD/digest')
+        import packer
+        if value['builderDetails'] != packer.details(spec):
+            raise ValueError('Packer tool/base/input provenance differs')
     return spec
 
 

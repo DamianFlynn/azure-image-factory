@@ -1,6 +1,6 @@
 # Add an image to the factory
 
-An image is a **spec plus a working builder adapter, tests and acceptance evidence**, not a second gallery-name variable. The current implemented adapter is NixOS. Ubuntu and Windows/Packer execution follow separately; do not copy a spec and report an unimplemented image as built.
+An image is a **spec plus a working builder adapter, tests and acceptance evidence**, not a second gallery-name variable. The implemented adapters are NixOS and Ubuntu/Packer. Windows follows separately; do not copy a spec and report an unimplemented image as built.
 
 ## 1. Understand the layout
 
@@ -41,7 +41,7 @@ Use a new gallery definition if OS, generation, architecture, state, security ty
 
 The adapter must build the selected spec rather than silently build the default. Keep tool/base/plugin pins and checksum verification in reviewed inputs. Add explicit dispatch in `build.py` and the protected workflow path only when implementation and offline checks exist. Unknown/unimplemented builders fail before requesting cloud access.
 
-Produce manifest schema 2 with common source/run/spec fields and `builderDetails` for tool-specific provenance. A local fixed VHD has one disk with full SHA-256, virtual size, footer length and `lun: null`. A direct Azure capture has `artifactType: azure-gallery-version` and no invented local disk hash. That type is represented in the shared contract, but its Packer runtime adapter is not yet implemented. Validate the output against the selected image, then record replication and acceptance separately.
+Produce manifest schema 2 with common source/run/spec fields and `builderDetails` for tool-specific provenance. A local fixed VHD has one disk with full SHA-256, virtual size, footer length and `lun: null`. A direct Azure capture has `artifactType: azure-gallery-version` and no invented local disk hash. Ubuntu's Packer adapter implements that type, with exact base/tool/script provenance; its no-auth CI artifact is instead a strict `packer-inputs-v1` request and cannot masquerade as an image. Validate the output against the selected image, then record replication and acceptance separately.
 
 The GitHub release is `<id>/<three-component-version>`. Canonical numeric components are bounded by Azure's version limits; no leading-zero aliases, force overwrite or lexical max-version selection. Allocate versions deliberately and serialize publication per image. Do not treat a failed client request as proof that no Azure version exists.
 

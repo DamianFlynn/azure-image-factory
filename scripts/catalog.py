@@ -35,9 +35,6 @@ def main():
         if args.command == 'definition':
             print(spec['gallery']['name'])
         elif args.command == 'select':
-            # Fail closed until another adapter is implemented AND tested.
-            if spec['builder'] != 'nix':
-                raise ValueError(f"Builder {spec['builder']} is not implemented in this stage")
             print(f"image={spec['id']}\nbuilder={spec['builder']}\ndefinition={spec['gallery']['name']}")
         else:
             print(json.dumps(spec, indent=2))
