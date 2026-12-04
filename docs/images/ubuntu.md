@@ -54,6 +54,21 @@ python3 scripts/build.py --image ubuntu --version "$IMAGE_VERSION"
 
 A pinned base does **not** freeze apt repositories. Updates intentionally float; the built guest's `/etc/image-factory-packages.tsv` records actual package versions. New base/security/disk choices need a reviewed spec, offline checks and fresh Azure acceptance. This adapter currently rejects other OS, architecture, generation or security contracts rather than labelling an untested capture as supported.
 
+### Gallery definition capabilities must match the pinned base
+
+The Ubuntu spec's `gallery.isAcceleratedNetworkSupported` and `gallery.isHibernateSupported` are **image support metadata**, both `true` for this pinned Canonical base. They do not enable accelerated networking or hibernation on a VM, change Standard security, or register an Azure feature. NixOS retains its existing `false` defaults. The catalogue passes these booleans through to the gallery definition; do not copy NixOS's defaults into an Ubuntu definition.
+
+Inspect your exact base before changing pins:
+
+```bash
+az vm image show --subscription "$SUBSCRIPTION" --location "$LOCATION" \
+  --urn "Canonical:ubuntu-24_04-lts:server:24.04.202612030" --query features
+az sig image-definition show --subscription "$SUBSCRIPTION" --resource-group "$GROUP" \
+  --gallery-name "$GALLERY" --gallery-image-definition "$DEFINITION" --query features
+```
+
+The runtime checks both support flags against the reviewed spec and live definition **before creating a build VM**. Azure rejects capture when inherited source support flags and destination features differ. Preview any definition update; never delete/recreate an existing definition just to make a build pass. A rejected capture can leave a version in `Failed` state even after every temporary VM/disk is deleted. It is not a usable image or release: inspect it, do not overwrite it, and select a fresh version for a new attempt. Removing a failed artifact needs explicit operator authority.
+
 ## 3. Bootstrap a separate connected-build identity
 
 First follow [the common publishing tutorial](../tutorial/03-publish.md) for your isolated Azure context, repository subject, protected `image-publish` environment and exact main restriction. Use your own values, never upstream identifiers. The environment subject is not itself a branch claim: both the environment's main-only policy and workflow checks matter. Do not customize your OIDC subject merely to follow this tutorial.

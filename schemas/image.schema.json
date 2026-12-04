@@ -16,7 +16,7 @@
     "osState": {"enum": ["Generalized", "Specialized"]},
     "osDiskGiB": {"type": "integer", "minimum": 1, "maximum": 4095},
     "baseImage": {"type": "object", "additionalProperties": false, "required": ["kind", "reference", "version"], "properties": {"kind": {"enum": ["nixpkgs", "marketplace", "gallery"]}, "reference": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}}},
-    "gallery": {"type": "object", "additionalProperties": false, "required": ["name", "publisher", "offer", "sku"], "properties": {"name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"}, "publisher": {"type": "string", "minLength": 1}, "offer": {"type": "string", "minLength": 1}, "sku": {"type": "string", "minLength": 1}}},
+    "gallery": {"type": "object", "additionalProperties": false, "required": ["name", "publisher", "offer", "sku"], "properties": {"name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"}, "publisher": {"type": "string", "minLength": 1}, "offer": {"type": "string", "minLength": 1}, "sku": {"type": "string", "minLength": 1}, "isAcceleratedNetworkSupported": {"type": "boolean"}, "isHibernateSupported": {"type": "boolean"}}},
     "buildInputs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
   }
 }

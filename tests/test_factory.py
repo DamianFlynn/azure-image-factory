@@ -28,6 +28,34 @@ class MultiImage(unittest.TestCase):
         self.assertEqual(factory.definitions()[0]['osType'], 'Linux')
         self.assertTrue(factory.definitions()[0]['diskUploader'])
 
+    def test_gallery_capability_flags_preserve_nixos_defaults(self):
+        nix, ubuntu = factory.definitions()
+        for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported'):
+            self.assertNotIn(key, nix)
+            self.assertTrue(ubuntu[key])
+            spec = copy.deepcopy(factory.load_spec('ubuntu'))
+            spec['gallery'][key] = 'True'
+            with self.assertRaises(ValueError):
+                factory.validate(spec, factory.schema('image'))
+        import packer
+        features = [{'name': key, 'value': 'True'} for key in
+                    ('IsAcceleratedNetworkSupported', 'IsHibernateSupported')]
+        spec = factory.load_spec('ubuntu')
+        packer.check_capabilities(spec, {'features': features}, {'features': features})
+        for source in ('base', 'definition'):
+            for index in (0, 1):
+                mismatch = copy.deepcopy(features)
+                mismatch[index]['value'] = 'False'
+                with self.subTest(source=source, index=index), self.assertRaises(ValueError):
+                    packer.check_capabilities(spec,
+                        {'features': mismatch if source == 'base' else features},
+                        {'features': mismatch if source == 'definition' else features})
+        with self.assertRaises(ValueError):
+            packer.check_capabilities(spec, {'features': features}, {})
+        template = (ROOT / 'infra/gallery.bicep').read_text()
+        for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported'):
+            self.assertIn(f'{key}: def.?{key} ?? false', template)
+
     def test_schema_rejects_bad_specs(self):
         spec = factory.load_spec('nixos')
         for field, value in [('osDiskGiB', True), ('osDiskGiB', 0), ('osDiskGiB', 4096),

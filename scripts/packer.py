@@ -136,6 +136,18 @@ def prefix(env):
     return 'if' + hashlib.sha256(f"{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}".encode()).hexdigest()[:8]
 
 
+def check_capabilities(spec, base, definition):
+    """Image support metadata must match; this does not enable VM capabilities."""
+    for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported'):
+        feature = key[0].upper() + key[1:]
+        expected = spec['gallery'].get(key, False)
+        for label, source in [('Marketplace base', base), ('gallery definition', definition)]:
+            flags = {item['name']: item['value'] for item in source.get('features', [])}
+            value = flags.get(feature, 'False')
+            if value not in ('True', 'False') or (value == 'True') != expected:
+                raise ValueError(f'{label} {feature} differs from reviewed spec; align definition features before building')
+
+
 def build(value, image, env, root, fail=False):
     spec = verify(value, image, env)
     azure = Azure(env)
@@ -156,6 +168,10 @@ def build(value, image, env, root, fail=False):
                       '--urn', details(spec)['baseImageUrn'])
     if base['hyperVGeneration'] != 'V2' or base['architecture'] != 'x64':
         raise ValueError('Marketplace base is not the selected x64 Gen2 contract')
+    definition = azure.call('sig', 'image-definition', 'show', '--resource-group', azure.gallery_group,
+                            '--gallery-name', env['IMAGE_GALLERY_NAME'],
+                            '--gallery-image-definition', spec['gallery']['name'])
+    check_capabilities(spec, base, definition)
     versions = azure.call('sig', 'image-version', 'list', '--resource-group', azure.gallery_group,
                           '--gallery-name', env['IMAGE_GALLERY_NAME'],
                           '--gallery-image-definition', spec['gallery']['name'])
