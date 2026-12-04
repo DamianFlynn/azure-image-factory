@@ -68,7 +68,7 @@ source "azure-arm" "windows" {
   skip_create_build_key_vault  = true
   // Standard Gen2 build; the destination retains only TrustedLaunchSupported,
   // not the base's confidential-computing capability. No TL/CVM VM is enabled.
-  user_data     = base64encode(templatefile("images/windows/bootstrap.ps1", { runner_cidr = var.runner_cidr }))
+  user_data     = base64encode(templatefile("bootstrap.ps1", { runner_cidr = var.runner_cidr }))
   custom_script = "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"$data = Invoke-RestMethod -Headers @{Metadata='true'} -Uri 'http://169.254.169.254/metadata/instance/compute/userData?api-version=2021-01-01&format=text'; Invoke-Expression ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($data)))\""
 
   shared_gallery_image_version_exclude_from_latest = true
