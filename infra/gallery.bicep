@@ -76,8 +76,9 @@ resource versionRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = [for
   }
 }]
 module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = [for (def, i) in imageDefinitions: {
-  // Preserve the original single-definition deployment name at index zero.
-  name: i == 0 ? '${deployment().name}-definition' : '${deployment().name}-definition-${i}'
+  // Keep the original bootstrap name; append stacks need bounded names because
+  // deployment stacks add a suffix before this module name (ARM maximum: 64).
+  name: existingGallery ? 'image-definition-${uniqueString(galleryName, def.name)}' : (i == 0 ? '${deployment().name}-definition' : '${deployment().name}-definition-${i}')
   params: {
     name: def.name
     galleryName: galleryName
