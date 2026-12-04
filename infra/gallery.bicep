@@ -19,6 +19,8 @@ type ImageDefinition = {
   hyperVGeneration: 'V1' | 'V2'
   securityType: 'Standard' | 'TrustedLaunch' | 'TrustedLaunchSupported' | 'ConfidentialVM' | 'ConfidentialVMSupported'
   diskUploader: bool
+  isAcceleratedNetworkSupported: bool?
+  isHibernateSupported: bool?
 }
 
 @description('Generated from reviewed image specs by scripts/catalog.py parameters. Keep existing identifiers when migrating.')
@@ -89,8 +91,8 @@ module definition 'br/public:avm/res/compute/gallery/image:0.1.0' = [for (def, i
     architecture: def.architecture
     hyperVGeneration: def.hyperVGeneration
     securityType: def.securityType
-    isAcceleratedNetworkSupported: false
-    isHibernateSupported: false
+    isAcceleratedNetworkSupported: def.?isAcceleratedNetworkSupported ?? false
+    isHibernateSupported: def.?isHibernateSupported ?? false
     tags: tags
     enableTelemetry: false
     // A direct-gallery builder must get its own identity in its builder bootstrap.

@@ -18,7 +18,7 @@ def validate(value, schema, path='$'):
     if set(schema) - KEYWORDS:
         raise ValueError(f'{path}: unsupported schema keywords')
     types = {'object': lambda v: isinstance(v, dict), 'array': lambda v: isinstance(v, list),
-             'string': lambda v: isinstance(v, str),
+             'string': lambda v: isinstance(v, str), 'boolean': lambda v: isinstance(v, bool),
              'integer': lambda v: isinstance(v, int) and not isinstance(v, bool)}
     if 'type' in schema and not types[schema['type']](value):
         raise ValueError(f'{path}: expected {schema["type"]}')
@@ -82,6 +82,8 @@ def load_spec(image):
         if not target.is_relative_to(ROOT) or '.git' in target.parts or not target.exists():
             raise ValueError(f'Invalid build input: {name}')
     if spec['builder'] == 'nix':
+        if any(spec['gallery'].get(key, False) for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported')):
+            raise ValueError('Nix adapter does not qualify acceleration/hibernation image capabilities')
         if spec['id'] != 'nixos' or spec['operatingSystem']['distribution'] != 'nixos':
             raise ValueError('Nix adapter only maps the implemented NixOS image/output')
         if (spec['operatingSystem']['type'], spec['architecture'], spec['hyperVGeneration'],
@@ -182,4 +184,6 @@ def definitions():
                  osType=s['operatingSystem']['type'], osState=s['osState'],
                  architecture={'x86_64': 'x64', 'aarch64': 'Arm64'}[s['architecture']],
                  hyperVGeneration=s['hyperVGeneration'], securityType=s['securityType'],
-                 diskUploader=s['builder'] == 'nix') for s in catalog()]
+                 diskUploader=s['builder'] == 'nix',
+                 **{key: s['gallery'][key] for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported')
+                    if key in s['gallery']}) for s in catalog()]
