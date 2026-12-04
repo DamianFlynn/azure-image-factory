@@ -99,6 +99,10 @@ build {
   provisioner "powershell" {
     environment_vars = ["FACTORY_UPDATE_ROUND=1"]
     script           = "images/windows/updates.ps1"
+
+    // WUA installation must run locally, not under a remote network logon.
+    elevated_user     = "SYSTEM"
+    elevated_password = ""
   }
   provisioner "windows-restart" {
     restart_timeout = "20m"
@@ -106,6 +110,9 @@ build {
   provisioner "powershell" {
     environment_vars = ["FACTORY_UPDATE_ROUND=2"]
     script           = "images/windows/updates.ps1"
+
+    elevated_user     = "SYSTEM"
+    elevated_password = ""
   }
   provisioner "windows-restart" {
     restart_timeout = "20m"

@@ -65,6 +65,8 @@ class Windows(unittest.TestCase):
     def test_updates_restart_sysprep_and_first_boot_cleanup(self):
         hcl = (ROOT / 'images/windows/windows.pkr.hcl').read_text()
         self.assertEqual(hcl.count('provisioner "windows-restart"'), 2)
+        self.assertEqual(hcl.count('elevated_user     = "SYSTEM"'), 2)
+        self.assertEqual(hcl.count('elevated_password = ""'), 2)
         self.assertEqual(hcl.count('script           = "images/windows/updates.ps1"'), 2)
         updates = (ROOT / 'images/windows/updates.ps1').read_text()
         self.assertIn('Microsoft.Update.Session', updates)
