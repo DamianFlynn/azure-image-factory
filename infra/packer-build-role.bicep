@@ -13,6 +13,7 @@ resource role 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
     permissions: [{
       actions: [
         'Microsoft.Resources/subscriptions/resourceGroups/read'
+        'Microsoft.Resources/subscriptions/resourcegroups/resources/read'
         'Microsoft.Resources/deployments/read'
         'Microsoft.Resources/deployments/write'
         'Microsoft.Resources/deployments/delete'
