@@ -2,7 +2,7 @@
 
 This adapter starts from a pinned Canonical **Ubuntu 24.04 LTS x64 Gen2** Marketplace image, applies updates and a small tool baseline, generalizes it and captures directly into your Azure Compute Gallery. The 32-GiB default is editable in [image.json](../../images/ubuntu/image.json); it is not NixOS and produces no local VHD download.
 
-**Current acceptance:** offline/source implementation, with real adopter qualification pending. Do not treat this page as a successful Azure build record until the status/evidence is updated. Windows and AVD remain separate, unimplemented work.
+**Current acceptance:** [one private adopter's capture/replication, real failure cleanup and no-login first boot](#recorded-qualification-2026-12-04), bounded to the recorded source and image. This is not a public image distribution or login/workload qualification. Windows and AVD remain separate, unimplemented work.
 
 ## What runs where?
 
@@ -143,6 +143,28 @@ az resource list --subscription "$SUBSCRIPTION" --resource-group "$BUILD_GROUP" 
 ```
 
 Expect an empty list. A retained gallery version is an intentional paid artifact, not a leaked temporary VM. A lost host still requires an external operator/watchdog; closing a browser does not stop Azure billing. Record actual observed residence and regional price estimates separately from delayed invoice/cost-management data.
+
+## Recorded qualification: 2026-12-04
+
+An operator qualified source **`736d784192c2c2f65e8f95335dbda71e680e1288`**, Ubuntu image version **`0.1.1`**, in one private adopter. The [public source CI](https://github.com/DamianFlynn/azure-image-factory/actions/runs/47277527387) passed all five checks; the independent adopter's current-main CI also passed all five. Operational logs, IDs, release and raw evidence remain private; the runtime observations below are an operator-reported summary, not publicly downloadable Azure proof or a shared gallery offer.
+
+| Observation | Bounded result |
+| --- | --- |
+| Base/tools | Exact spec pin above; checksum/version-verified Packer 1.16.3 and Azure plugin 2.6.5 |
+| Capture | Real updates/baseline/deprovision, direct generalized x64 Gen2 Standard capture, one Standard_LRS region, replication `Completed`, excluded from `latest` |
+| Provenance | Private `ubuntu/0.1.1` release and schema-2 cloud manifest bind source, input CI, spec/tool/script hashes and actual version/replication; no local VHD or invented disk digest |
+| Build time | Packer **10m16s**; wrapper including verification/cleanup **634.80s**. These are elapsed times, not an invoice or a comparison with another builder |
+| Build network | Actual public IP and TCP22 source restricted to the runner's exact IPv4 `/32`, live verified; no world-open ingress |
+| Normal cleanup | Packer deleted its six VM/disk/network resources; wrapper and independent operator inventory confirmed the exclusive group contained no workload resources |
+| Deliberate failure | Actual SSH and `FACTORY_EXPECTED_FAILURE_42`; Packer aborted without cleanup, then the wrapper physically deleted all six observed resources. No version/release was created by that exercise |
+| Consumer | Booted the exact version through a separately published Linux image-host pattern; provisioning `Succeeded`, agent `Ready` **2.16.0.3**, reported OS **ubuntu 24.04**, observed **231.25s** after deployment start (polling/stack upper bound, not a pure boot benchmark) |
+| Consumer network/end state | No public IP; actual NSG denied all unsolicited inbound. VM promptly deallocated and `PowerState/deallocated` independently confirmed |
+
+Qualification caught two defects before the successful fresh version: privileged operations after account removal, and a destination definition whose fixed features differed from the base. Both were corrected through reviewed changes. The failed version was never consumed and was removed only with explicit operator authority; the empty, work-owned definition was separately previewed/recreated with matching creation-time features and its exact scoped assignment restored. Other existing images/gallery resources were preserved. Do not generalize this permission to deleting an adopter's existing images.
+
+All four build attempts together had under 22 minutes of wrapper residence; their whole-wrapper compute ceiling plus the short consumer deployment/deallocation interval is about **USD 0.05** at the observed regional Linux retail VM rate. Disk/public-IP/storage/data costs are additional; estimated incremental qualification spend is under **USD 0.25**, not exact billing. A later Cost Management query returned no ingested build-group rows yet, which does **not** mean no charges. Retained gallery replication and the deallocated consumer's disk remain billable storage; the empty build group/identity/RBAC metadata are not running compute.
+
+No SSH/sudo login to the consumer, reboot, workload, hibernation, accelerated-network performance, cross-tenant acceptance or byte-identical rebuild was performed. A gallery capture is not those tests. Each adopter must repeat its own deployment and acceptance, use its own subject/scopes, and budget for retained artifacts. Windows/AVD remain stopped.
 
 ## Licence and acceptance boundary
 

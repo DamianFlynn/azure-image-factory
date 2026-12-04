@@ -11,7 +11,7 @@ Build and version Azure VM images from **per-image specifications**. Each image 
 | Image | Specification and tutorial | Current evidence |
 | --- | --- | --- |
 | **NixOS** | [32-GiB default spec](images/nixos/image.json), [build and inspect](docs/images/nixos.md), [customize](docs/tutorial/02-customize.md) | No-auth Actions/local VHD, configuration and QEMU fixture checks; historical OS-only Azure import, first boot and guest-agent Ready on 2026-12-03 |
-| **Ubuntu 24.04 LTS** | [Spec](images/ubuntu/image.json), [Packer build/adopter tutorial](docs/images/ubuntu.md) | Pinned-tool offline checks and protected direct-gallery adapter; real Azure qualification pending |
+| **Ubuntu 24.04 LTS** | [Spec](images/ubuntu/image.json), [Packer build/adopter tutorial](docs/images/ubuntu.md) | Pinned-tool CI; [one real adopter capture, replication, failure cleanup and no-login Ubuntu first boot](docs/images/ubuntu.md#recorded-qualification-2026-12-04); no login/reboot/workload claim |
 | **Windows** | Packer selected; Windows Server and AVD need distinct specifications | Not implemented/qualified yet; AVD requires separate licensing and acceptance |
 
 **32 GiB is NixOS's editable default, not a factory-wide limit.** Its spec drives the flake disk size, artifact verification and generated gallery definition. NixOS's inputs remain in `images/nixos/`; additional images get their own directory and build inputs rather than sharing its overlay.
