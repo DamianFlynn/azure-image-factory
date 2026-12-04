@@ -76,6 +76,15 @@ class Windows(unittest.TestCase):
         self.assertIn('$invoke + "`r`n" + $existing', final)
         self.assertIn('skip_clean  = true', hcl)
 
+    def test_definition_parameters_honor_explicit_image_selector(self):
+        import sys
+        command = [sys.executable, str(ROOT / 'scripts/catalog.py'), 'parameters']
+        all_values = json.loads(subprocess.check_output(command))['parameters']['imageDefinitions']['value']
+        selected = json.loads(subprocess.check_output(command + ['--image', 'windows']))['parameters']['imageDefinitions']['value']
+        self.assertEqual(len(all_values), 3)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]['name'], 'windows-server-2025-gen2')
+
     def test_tutorial_commands_and_gate_are_explicit(self):
         runner = load('windows_tutorial_tests', 'scripts/run-windows-tutorial.py')
         subprocess.run(['bash', '-n'], input=runner.commands(), text=True, check=True)
