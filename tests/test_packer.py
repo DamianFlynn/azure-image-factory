@@ -106,6 +106,13 @@ class Packer(unittest.TestCase):
         self.assertNotEqual(adapter.prefix(env), adapter.prefix(dict(env, GITHUB_RUN_ATTEMPT='2')))
         self.assertRegex(adapter.prefix(env), '^if[0-9a-f]{8}$')
 
+    def test_deprovision_account_removal_is_last_privileged_command(self):
+        script = (ROOT / 'images/ubuntu/deprovision.sh').read_text()
+        remove_user = script.index('sudo /usr/sbin/waagent -deprovision+user -force')
+        self.assertLess(script.index('sudo rm -f /etc/ssh/ssh_host_*'), remove_user)
+        self.assertEqual(script[remove_user:].splitlines()[1:], ['sync'])
+        self.assertIn('skip_clean = true', (ROOT / 'images/ubuntu/ubuntu.pkr.hcl').read_text())
+
     def test_log_secrets_are_not_published(self):
         text = adapter.sanitized('normal event\nAuthorization: Bearer opaque\npassword=value\nurl?sig=credential\nFACTORY_EXPECTED_FAILURE_42')
         self.assertNotIn('opaque', text)
