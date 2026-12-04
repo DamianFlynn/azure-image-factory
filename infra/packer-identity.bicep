@@ -8,6 +8,8 @@ param identityName string
 @description('Exact verified immutable image-publish environment subject; environment restricted to main.')
 param githubOidcSubject string
 param tags object = {}
+@description('Only for the Windows dedicated group: permit the no-KeyVault Custom Script bootstrap extension.')
+param windowsBootstrap bool = false
 
 module identity 'br/public:avm/res/managed-identity/user-assigned-identity:0.6.0' = {
   name: '${deployment().name}-identity'
@@ -42,6 +44,7 @@ module buildRole 'packer-build-role.bicep' = {
   params: {
     principalId: identity.outputs.principalId
     identityResourceId: resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', identityName)
+    windowsBootstrap: windowsBootstrap
   }
 }
 output identityClientId string = identity.outputs.clientId

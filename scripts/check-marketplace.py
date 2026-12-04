@@ -8,7 +8,7 @@ import factory
 import packer
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--image', default='ubuntu', choices=['ubuntu'])
+parser.add_argument('--image', default='ubuntu', choices=['ubuntu', 'windows'])
 parser.add_argument('--subscription', required=True)
 parser.add_argument('--location', required=True)
 parser.add_argument('--metadata', type=Path, help='Offline captured metadata/fixture; no Azure call')
@@ -21,4 +21,4 @@ else:
         '--subscription', args.subscription, '--location', args.location,
         '--urn', packer.details(spec)['baseImageUrn'], '-o', 'json'], text=True))
 packer.check_base(spec, base)
-print('Pinned Marketplace version/architecture/generation and spec capability flags match; safe to preview definition creation, not deployment approval')
+print('Pinned Marketplace version/architecture/generation and spec capability flags match; selected security policy checked; safe to preview definition creation, not deployment approval')

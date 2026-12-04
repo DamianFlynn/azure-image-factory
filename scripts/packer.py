@@ -1,4 +1,4 @@
-"""Ubuntu adapter: no-auth input attestation; bounded, scoped adopter build.
+"""Linux/Windows Packer adapter: attested inputs; bounded, scoped adopter build.
 
 Packer owns its temporary deployment. This wrapper additionally inventories its
 exclusive initially-empty group, bounds runtime and independently removes only
@@ -17,8 +17,8 @@ from urllib.request import urlopen
 import factory
 
 ROOT = factory.ROOT
-TEMPLATE = 'images/ubuntu/ubuntu.pkr.hcl'
-TYPES = ['Microsoft.Compute/virtualMachines', 'Microsoft.Network/networkInterfaces',
+TYPES = ['Microsoft.Compute/virtualMachines', 'Microsoft.Compute/virtualMachines/extensions',
+         'Microsoft.Network/networkInterfaces',
          'Microsoft.Compute/disks', 'Microsoft.Compute/snapshots',
          'Microsoft.Network/publicIPAddresses', 'Microsoft.Network/virtualNetworks',
          'Microsoft.Network/networkSecurityGroups']
@@ -152,15 +152,34 @@ def check_base(spec, base):
             spec['baseImage']['version'], spec['hyperVGeneration'], 'x64'):
         raise ValueError('Marketplace metadata differs from pinned version/x64 Gen2 contract')
     check_features(spec, base, 'Marketplace base')
+    if spec['id'] == 'windows':
+        flags = {item['name']: item['value'] for item in base.get('features', [])}
+        # The Standard build does not qualify confidential computing. Retain the
+        # supported Trusted Launch subset, not the base's confidential capability.
+        if (flags.get('SecurityType') not in ('TrustedLaunchSupported', 'TrustedLaunchAndConfidentialVmSupported')
+                or spec['securityType'] != 'TrustedLaunchSupported'
+                or base.get('osDiskImage', {}).get('operatingSystem') != 'Windows'
+                or base.get('plan') is not None):
+            raise ValueError('Windows base security/OS/plan differs from the reviewed PAYG contract')
 
 
 def check_capabilities(spec, base, definition):
     check_base(spec, base)
     check_features(spec, definition, 'gallery definition')
+    if spec['id'] == 'windows':
+        flags = {item['name']: item['value'] for item in definition.get('features', [])}
+        if (flags.get('SecurityType') != spec['securityType']
+                or (definition.get('osType'), definition.get('osState'), definition.get('architecture'),
+                    definition.get('hyperVGeneration')) != ('Windows', 'Generalized', 'x64', 'V2')):
+            raise ValueError('Windows definition OS/generation/state/security differs from base-derived spec')
 
 
 def build(value, image, env, root, fail=False):
     spec = verify(value, image, env)
+    template = f'images/{image}/{image}.pkr.hcl'
+    windows = spec['operatingSystem']['type'] == 'Windows'
+    ingress_port = '5986' if windows else '22'
+    watchdog_minutes = 90 if windows else 45
     azure = Azure(env)
     run_prefix = prefix(env)
     status = dict(image=image, buildPrefix=run_prefix, startedAt=time.time(),
@@ -206,11 +225,14 @@ def build(value, image, env, root, fail=False):
         # The explicit failure exercise tests our recovery against real leftovers,
         # rather than only observing Packer's own successful cleanup.
         on_error = 'abort' if fail else 'cleanup'
-        process = subprocess.Popen([env['PACKER_BIN'], 'build', '-color=false', '-on-error=' + on_error,
-            '-var-file=' + str(root / 'runtime.pkrvars.json'), TEMPLATE], cwd=ROOT,
+        # GNU timeout is independent of blocking Azure inventory calls. Stop the
+        # builder at its deadline, allow two minutes for SDK cleanup, then kill.
+        process = subprocess.Popen(['timeout', '--signal=INT', '--kill-after=120s',
+            f'{watchdog_minutes}m', env['PACKER_BIN'], 'build', '-color=false', '-on-error=' + on_error,
+            '-var-file=' + str(root / 'runtime.pkrvars.json'), template], cwd=ROOT,
             stdout=output, stderr=subprocess.STDOUT,
             env=dict(env, PACKER_LOG='0', CHECKPOINT_DISABLE='1'), start_new_session=True)
-        deadline = time.monotonic() + 2700
+        deadline = time.monotonic() + watchdog_minutes * 60
         seen = {}
         while process.poll() is None:
             resources = owned(azure.inventory(), azure.group, run_prefix)
@@ -219,13 +241,18 @@ def build(value, image, env, root, fail=False):
                 if resource['id'] not in seen:
                     seen[resource['id']] = dict(id=resource['id'], type=resource['type'],
                         firstSeen=observed, sku=resource.get('sku'), location=resource.get('location'))
+                if windows and resource['type'].lower() == 'microsoft.compute/virtualmachines' and 'buildVm' not in status:
+                    vm = azure.call('vm', 'show', '--ids', resource['id'])
+                    status['buildVm'] = dict(id=vm['id'], hardwareProfile=vm.get('hardwareProfile'),
+                        securityProfile=vm.get('securityProfile'),
+                        osDisk=vm.get('storageProfile', {}).get('osDisk', {}).get('managedDisk'))
                 if resource['type'].lower() == 'microsoft.network/networksecuritygroups':
                     nsg = azure.call('network', 'nsg', 'show', '--ids', resource['id'])
                     rules = nsg.get('securityRules', [])
                     for rule in rules:
                         if rule['direction'] == 'Inbound' and rule['access'] == 'Allow':
                             sources = rule.get('sourceAddressPrefixes') or [rule.get('sourceAddressPrefix')]
-                            if (sources != [variables['runner_cidr']] or rule.get('destinationPortRange') != '22'
+                            if (sources != [variables['runner_cidr']] or rule.get('destinationPortRange') != ingress_port
                                     or rule.get('protocol', '').lower() != 'tcp'):
                                 raise ValueError('Unexpected Packer ingress: refusing a broader inbound allowance')
                             status['runnerIngressVerified'] = True
@@ -234,7 +261,7 @@ def build(value, image, env, root, fail=False):
             status['inventory'] = list(seen.values())
             write(root / 'import-status.json', status)
             if time.monotonic() > deadline:
-                raise TimeoutError('Packer exceeded 45-minute build watchdog')
+                raise TimeoutError(f'Packer exceeded {watchdog_minutes}-minute build watchdog')
             time.sleep(10)
         status['packerExitCode'] = process.returncode
         if process.returncode:

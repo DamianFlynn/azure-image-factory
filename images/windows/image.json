@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "windows",
+  "name": "Windows Server 2025 Datacenter",
+  "operatingSystem": {"type": "Windows", "distribution": "windows-server", "version": "2025"},
+  "builder": "packer",
+  "architecture": "x86_64",
+  "hyperVGeneration": "V2",
+  "securityType": "TrustedLaunchSupported",
+  "osState": "Generalized",
+  "osDiskGiB": 128,
+  "baseImage": {"kind": "marketplace", "reference": "MicrosoftWindowsServer:WindowsServer:2025-datacenter-g2", "version": "26100.33828.261112"},
+  "gallery": {"name": "windows-server-2025-gen2", "publisher": "image-factory", "offer": "windows-server", "sku": "2025-datacenter-gen2", "isAcceleratedNetworkSupported": true, "isHibernateSupported": true},
+  "buildInputs": ["images/windows/windows.pkr.hcl", "images/windows/bootstrap.ps1", "images/windows/baseline.ps1", "images/windows/updates.ps1", "images/windows/sysprep.ps1", "tools/packer.json", "scripts/packer.py", "scripts/install-packer.py", "scripts/check-marketplace.py"]
+}

@@ -8,7 +8,7 @@ on:
         required: true
         default: nixos
       exerciseFailure:
-        description: Ubuntu proof only - deliberately fail after SSH, before customization/capture
+        description: Packer proof - deliberately fail after the guest connection, before customization/capture
         type: boolean
         default: false
       enablePublish:
@@ -45,7 +45,7 @@ jobs:
           IMAGE_ID: ${{ inputs.image }}
           EXERCISE_FAILURE: ${{ inputs.exerciseFailure }}
         run: |
-          if [[ "$EXERCISE_FAILURE" == true && "$IMAGE_ID" != ubuntu ]]; then exit 1; fi
+          if [[ "$EXERCISE_FAILURE" == true && "$IMAGE_ID" != ubuntu && "$IMAGE_ID" != windows ]]; then exit 1; fi
           python3 scripts/catalog.py select --image "$IMAGE_ID" >> "$GITHUB_OUTPUT"
       - name: Validate trusted run before granting OIDC
         env:
@@ -60,7 +60,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: image-publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The independent Windows builder watchdog stops at 90m; leave cleanup time.
+    timeout-minutes: ${{ inputs.image == 'windows' && 115 || 90 }}
     permissions:
       contents: write
       actions: read
@@ -70,8 +71,8 @@ jobs:
       IMAGE_ID: ${{ inputs.image }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      PACKER_AZURE_CLIENT_ID: ${{ vars.PACKER_AZURE_CLIENT_ID }}
-      PACKER_BUILD_RESOURCE_GROUP: ${{ vars.PACKER_BUILD_RESOURCE_GROUP }}
+      PACKER_AZURE_CLIENT_ID: ${{ vars[inputs.image == 'windows' && 'PACKER_WINDOWS_AZURE_CLIENT_ID' || 'PACKER_AZURE_CLIENT_ID'] }}
+      PACKER_BUILD_RESOURCE_GROUP: ${{ vars[inputs.image == 'windows' && 'PACKER_WINDOWS_BUILD_RESOURCE_GROUP' || 'PACKER_BUILD_RESOURCE_GROUP'] }}
       IMAGE_RESOURCE_GROUP: ${{ vars.IMAGE_RESOURCE_GROUP }}
       IMAGE_GALLERY_NAME: ${{ vars.IMAGE_GALLERY_NAME }}
       IMAGE_DEFINITION_NAME: ${{ needs.verify.outputs.definition }}
@@ -110,13 +111,13 @@ jobs:
       - id: azure-login
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
         with:
-          client-id: ${{ vars[needs.verify.outputs.builder == 'packer' && 'PACKER_AZURE_CLIENT_ID' || 'AZURE_CLIENT_ID'] }}
+          client-id: ${{ vars[needs.verify.outputs.builder == 'packer' && (inputs.image == 'windows' && 'PACKER_WINDOWS_AZURE_CLIENT_ID' || 'PACKER_AZURE_CLIENT_ID') || 'AZURE_CLIENT_ID'] }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Import, replicate and remove owned temporary disks
         if: needs.verify.outputs.builder == 'nix'
         run: python3 scripts/publish-managed-disks.py
-      - name: Build Ubuntu directly into its gallery definition
+      - name: Build the selected Packer image directly into its gallery definition
         if: needs.verify.outputs.builder == 'packer'
         env:
           EXERCISE_FAILURE: ${{ inputs.exerciseFailure }}

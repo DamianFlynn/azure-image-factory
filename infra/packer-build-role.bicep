@@ -1,6 +1,8 @@
 targetScope = 'resourceGroup'
 param principalId string
 param identityResourceId string
+@description('Windows no-KeyVault bootstrap needs only VM extension lifecycle; enable only in its dedicated build group.')
+param windowsBootstrap bool = false
 
 // No role management, storage, vault, gallery or subscription-wide permission.
 resource role 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
@@ -8,10 +10,10 @@ resource role 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   properties: {
     roleName: '${resourceGroup().name}-packer-build'
     type: 'CustomRole'
-    description: 'Ubuntu Packer temporary VM, disk, snapshot, network and deployment lifecycle in an exclusive build group.'
+    description: 'Packer temporary VM, disk, snapshot, network and deployment lifecycle in an exclusive build group.'
     assignableScopes: [resourceGroup().id]
     permissions: [{
-      actions: [
+      actions: concat([
         'Microsoft.Resources/subscriptions/resourceGroups/read'
         'Microsoft.Resources/subscriptions/resourcegroups/resources/read'
         'Microsoft.Resources/deployments/read'
@@ -51,7 +53,11 @@ resource role 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
         'Microsoft.Network/publicIPAddresses/write'
         'Microsoft.Network/publicIPAddresses/delete'
         'Microsoft.Network/publicIPAddresses/join/action'
-      ]
+      ], windowsBootstrap ? [
+        'Microsoft.Compute/virtualMachines/extensions/read'
+        'Microsoft.Compute/virtualMachines/extensions/write'
+        'Microsoft.Compute/virtualMachines/extensions/delete'
+      ] : [])
       notActions: []
       dataActions: []
       notDataActions: []

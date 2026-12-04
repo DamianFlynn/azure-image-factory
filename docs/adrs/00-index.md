@@ -12,5 +12,6 @@
 | [0008](0008-previewable-bootstrap.md) | Preview-evaluable assignment names and explicit nondeleting stack inventory |
 | [0009](0009-multi-image-contract.md) | Per-image specs, typed manifests, builder adapters and many-definition gallery |
 | [0010](0010-ubuntu-packer.md) | Pinned Ubuntu Packer inputs, scoped connected build plane and bounded cleanup |
+| [0011](0011-windows-packer.md) | Windows Server servicing/Sysprep, HTTPS runner-only bootstrap without Key Vault |
 
 Use the [template](template.md); do not renumber or erase accepted decisions. Supersede them with a new record.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Windows Server Packer adapter
+
+- Add a pinned Windows Server 2025 Datacenter ordinary PAYG Gen2 spec, 128-GiB disk, base-derived capability flags and explicit TrustedLaunchSupported subset without claiming confidential computing.
+- Independently author no-KeyVault Custom Script/IMDS bootstrap with runner-only HTTPS WinRM, minimal baseline, two native update/restart passes, Sysprep and credential-free first-boot cleanup.
+- Add Windows-specific adopter identity/group variables without fallback, conditional VM-extension lifecycle in its dedicated group, 90-minute independent builder watchdog and cleanup headroom; leave existing Ubuntu grants unchanged.
+- Execute literal Windows tool/fmt/plugin-fixture/PowerShell-parser/metadata/input-request checks in no-auth CI, preserving all NixOS and Ubuntu checks. These are not real Windows capture or first-boot results.
+- Document licensing/exposure/acceptance boundaries and a separate unimplemented AVD next spec; no AVD host or entitlement is created or assumed.
+
 ### Ubuntu Packer adapter
 
 - Add a pinned Ubuntu 24.04 LTS Gen2 spec, checksum-pinned Linux Packer/Azure plugin installer, minimal update/tool baseline and supported cloud-init/agent deprovisioning.

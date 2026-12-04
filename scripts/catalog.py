@@ -9,10 +9,12 @@ import factory
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['list', 'show', 'definitions', 'parameters', 'validate', 'select', 'definition', 'tag', 'verify-manifest'])
-    parser.add_argument('--image', default='nixos')
+    parser.add_argument('--image')
     parser.add_argument('--version')
     parser.add_argument('--manifest', type=Path)
     args = parser.parse_args()
+    selected = args.image
+    args.image = args.image or 'nixos'
     if args.command == 'list':
         print(json.dumps([s['id'] for s in factory.catalog()]))
     elif args.command == 'validate':
@@ -20,6 +22,9 @@ def main():
             print(f"{spec['id']}: valid ({spec['builder']}, {spec['osDiskGiB']} GiB)")
     elif args.command in ('definitions', 'parameters'):
         value = factory.definitions()
+        if selected:
+            name = factory.load_spec(selected)['gallery']['name']
+            value = [item for item in value if item['name'] == name]
         if args.command == 'parameters':
             value = {'$schema': 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#',
                      'contentVersion': '1.0.0.0', 'parameters': {'imageDefinitions': {'value': value}}}

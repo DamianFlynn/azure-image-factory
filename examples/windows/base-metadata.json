@@ -1,0 +1,23 @@
+{
+  "name": "26100.33828.261112",
+  "hyperVGeneration": "V2",
+  "architecture": "x64",
+  "osDiskImage": {
+    "operatingSystem": "Windows"
+  },
+  "plan": null,
+  "features": [
+    {
+      "name": "SecurityType",
+      "value": "TrustedLaunchAndConfidentialVmSupported"
+    },
+    {
+      "name": "IsAcceleratedNetworkSupported",
+      "value": "True"
+    },
+    {
+      "name": "IsHibernateSupported",
+      "value": "True"
+    }
+  ]
+}
