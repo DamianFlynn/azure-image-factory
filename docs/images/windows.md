@@ -35,7 +35,8 @@ timeout --version > /dev/null
 ```bash
 python3 scripts/check-marketplace.py --image windows --subscription offline-fixture --location offline --metadata examples/windows/base-metadata.json
 python3 scripts/catalog.py validate
-python3 scripts/build.py --image windows --version "$IMAGE_VERSION" --output "$RUNNER_TEMP/windows-image"
+export BUILD_RUN_ID="$GITHUB_RUN_ID"
+python3 scripts/packer.py prepare --image windows --version "$IMAGE_VERSION" --directory "$RUNNER_TEMP/windows-image"
 python3 scripts/packer.py verify --image windows --directory "$RUNNER_TEMP/windows-image"
 ```
 
