@@ -243,6 +243,11 @@ def build(value, image, env, root, fail=False):
                 if resource['id'] not in seen:
                     seen[resource['id']] = dict(id=resource['id'], type=resource['type'],
                         firstSeen=observed, sku=resource.get('sku'), location=resource.get('location'))
+                if windows and resource['type'].lower() == 'microsoft.compute/virtualmachines' and 'buildVm' not in status:
+                    vm = azure.call('vm', 'show', '--ids', resource['id'])
+                    status['buildVm'] = dict(id=vm['id'], hardwareProfile=vm.get('hardwareProfile'),
+                        securityProfile=vm.get('securityProfile'),
+                        osDisk=vm.get('storageProfile', {}).get('osDisk', {}).get('managedDisk'))
                 if resource['type'].lower() == 'microsoft.network/networksecuritygroups':
                     nsg = azure.call('network', 'nsg', 'show', '--ids', resource['id'])
                     rules = nsg.get('securityRules', [])
