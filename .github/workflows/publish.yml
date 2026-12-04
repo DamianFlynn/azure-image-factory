@@ -70,11 +70,8 @@ jobs:
       IMAGE_ID: ${{ inputs.image }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      AZURE_CONFIG_DIR: ${{ runner.temp }}/azure-context
       PACKER_AZURE_CLIENT_ID: ${{ vars.PACKER_AZURE_CLIENT_ID }}
       PACKER_BUILD_RESOURCE_GROUP: ${{ vars.PACKER_BUILD_RESOURCE_GROUP }}
-      PACKER_BIN: ${{ runner.temp }}/packer-tools/packer
-      PACKER_PLUGIN_PATH: ${{ runner.temp }}/packer-tools/plugins
       IMAGE_RESOURCE_GROUP: ${{ vars.IMAGE_RESOURCE_GROUP }}
       IMAGE_GALLERY_NAME: ${{ vars.IMAGE_GALLERY_NAME }}
       IMAGE_DEFINITION_NAME: ${{ needs.verify.outputs.definition }}
@@ -83,6 +80,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Isolate runner-local credentials and checksum-pinned tools
+        run: |
+          printf '%s\n' "AZURE_CONFIG_DIR=$RUNNER_TEMP/azure-context" "PACKER_BIN=$RUNNER_TEMP/packer-tools/packer" "PACKER_PLUGIN_PATH=$RUNNER_TEMP/packer-tools/plugins" >> "$GITHUB_ENV"
       - name: Reclaim unused hosted-runner SDK storage before full VHD verification
         run: |
           test "$GITHUB_ACTIONS" = true

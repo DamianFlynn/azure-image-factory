@@ -24,9 +24,6 @@ jobs:
   offline:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      PACKER_BIN: ${{ runner.temp }}/packer-tools/packer
-      PACKER_PLUGIN_PATH: ${{ runner.temp }}/packer-tools/plugins
     outputs:
       image: ${{ steps.select.outputs.image }}
       builder: ${{ steps.select.outputs.builder }}
