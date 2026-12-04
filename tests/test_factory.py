@@ -22,14 +22,16 @@ class MultiImage(unittest.TestCase):
 
     def test_registered_specs_and_parameters(self):
         specs = factory.catalog()
-        self.assertEqual([s['id'] for s in specs], ['nixos', 'ubuntu'])
+        self.assertEqual([s['id'] for s in specs], ['nixos', 'ubuntu', 'windows'])
         generated = json.loads(subprocess.check_output(['python3', 'scripts/catalog.py', 'parameters'], cwd=ROOT))
         self.assertEqual(generated['parameters']['imageDefinitions']['value'], factory.definitions())
         self.assertEqual(factory.definitions()[0]['osType'], 'Linux')
         self.assertTrue(factory.definitions()[0]['diskUploader'])
 
     def test_gallery_capability_flags_preserve_nixos_defaults(self):
-        nix, ubuntu = factory.definitions()
+        nix, ubuntu, windows = factory.definitions()
+        self.assertEqual(windows['osType'], 'Windows')
+        self.assertEqual(windows['securityType'], 'TrustedLaunchSupported')
         for key in ('isAcceleratedNetworkSupported', 'isHibernateSupported'):
             self.assertNotIn(key, nix)
             self.assertTrue(ubuntu[key])

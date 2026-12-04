@@ -1,0 +1,21 @@
+{
+  "subscription_id": "00000000-0000-0000-0000-000000000000",
+  "tenant_id": "00000000-0000-0000-0000-000000000000",
+  "client_id": "00000000-0000-0000-0000-000000000000",
+  "build_group": "offline-build",
+  "gallery_group": "offline-gallery",
+  "gallery_name": "offline_gallery",
+  "definition": "windows-server-2025-gen2",
+  "location": "northeurope",
+  "version": "0.1.0",
+  "source_commit": "0000000000000000000000000000000000000000",
+  "build_prefix": "ifoffline",
+  "runner_cidr": "192.0.2.10/32",
+  "os_disk_gib": 128,
+  "base_publisher": "MicrosoftWindowsServer",
+  "base_offer": "WindowsServer",
+  "base_sku": "2025-datacenter-g2",
+  "base_version": "26100.33828.261112",
+  "oidc_request_url": "https://example.invalid/oidc",
+  "oidc_request_token": "offline-fixture-not-a-token"
+}

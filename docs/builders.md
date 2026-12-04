@@ -8,9 +8,9 @@ The implemented NixOS adapter uses the pinned public nixpkgs Azure image builder
 
 Keep this builder: replacing Nix's declarative closure with imperative provisioning would lose its main advantage. Follow the [complete NixOS tutorial](images/nixos.md). Fixture tests are not Azure VHD boot tests; historical Azure first boot/agent evidence is bounded in [operations](06-operations.md#azure-qualification--2026-12-03).
 
-## Ubuntu: Packer; Windows remains separate work
+## Ubuntu and Windows Server: Packer
 
-Packer `azure-arm` is implemented for Ubuntu 24.04 LTS; Windows remains the selected next route after separate approval. It offers direct Azure Compute Gallery output, explicit base/version/template control and familiar CI-side provisioning/logging. Windows needs its own restart/update/generalization, licensing and guest acceptance rather than an OS string changed in a Linux template. AVD is separate and is not authorized or qualified by this selection.
+Packer `azure-arm` is implemented for Ubuntu 24.04 LTS and, separately, [Windows Server 2025 Datacenter](images/windows.md); each tutorial states its actual acceptance boundary. It offers direct Azure Compute Gallery output, explicit base/version/template control and familiar CI-side provisioning/logging. Windows needs its own restart/update/generalization, licensing and guest acceptance rather than an OS string changed in a Linux template. [AVD is a separate next specification](avd-next-spec.md) and is not authorized or qualified by this selection.
 
 The [Ubuntu tutorial](images/ubuntu.md) explains the HCL, pinned/checksummed Linux tools/plugins, pinned Marketplace base, literal offline checks and manual OIDC build. Binaries are downloaded only onto the disposable builder, not bundled in Git or installed on the developer Mac. The connected build identity has an explicit lifecycle role only in its exclusive build group and version rights on its one definition. [One bounded private-adopter qualification](images/ubuntu.md#recorded-qualification-2026-12-04) now records real capture/replication, actual wrapper deletion after deliberate failure and an inbound-denied no-login Ubuntu first boot. This does not qualify every configuration or imply SSH/reboot/workload acceptance. A cloud build is not made safe merely by putting it in the same workflow as no-auth Nix CI.
 

@@ -92,6 +92,15 @@ def load_spec(image):
         rev = json.loads((ROOT / 'flake.lock').read_text())['nodes']['nixpkgs']['locked']['rev']
         if spec['baseImage'] != {'kind': 'nixpkgs', 'reference': 'github:NixOS/nixpkgs', 'version': rev}:
             raise ValueError('Nix base differs from locked nixpkgs')
+    elif spec['id'] == 'windows':
+        if (spec['operatingSystem'], spec['architecture'], spec['hyperVGeneration'],
+                spec['securityType'], spec['osState'], spec['baseImage']['kind'], spec['baseImage']['reference']) != (
+                {'type': 'Windows', 'distribution': 'windows-server', 'version': '2025'},
+                'x86_64', 'V2', 'TrustedLaunchSupported', 'Generalized', 'marketplace',
+                'MicrosoftWindowsServer:WindowsServer:2025-datacenter-g2'):
+            raise ValueError('Windows adapter maps only Server 2025 Datacenter x64 Gen2 TrustedLaunchSupported')
+        if spec['osDiskGiB'] < 128 or not re.fullmatch(r'26100\.\d+\.\d{6}', spec['baseImage']['version']):
+            raise ValueError('Windows needs at least 128 GiB and an exact Server 2025 Marketplace pin')
     elif (spec['id'], spec['operatingSystem'], spec['architecture'], spec['hyperVGeneration'],
           spec['securityType'], spec['osState'], spec['baseImage']['kind'], spec['baseImage']['reference']) != (
             'ubuntu', {'type': 'Linux', 'distribution': 'ubuntu', 'version': '24.04'},

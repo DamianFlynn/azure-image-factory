@@ -2,7 +2,7 @@
 
 ## Follow the tutorial
 
-Start with the catalogue, then follow an implemented image. NixOS can be built/customized without an Azure login; [Ubuntu's Packer tutorial](images/ubuntu.md) has executable no-auth validation, but building the VM/image requires the protected adopter action and scoped Azure identity.
+Start with the catalogue, then follow an implemented image. NixOS can be built/customized without an Azure login; [Ubuntu](images/ubuntu.md) and [Windows Server](images/windows.md) have executable no-auth Packer validation, but building each VM/image requires the protected adopter action and its scoped Azure identity. [AVD](avd-next-spec.md) remains a separate future spec, not an implemented image.
 
 1. [Choose your image](01-getting-started.md), then [build NixOS](images/nixos.md): Actions or a Linux builder, VHD inspection, interactive fixture and file tour.
 2. [Learn the few Nix terms](02-concepts.md): flake, lock file, module, closure and generation.

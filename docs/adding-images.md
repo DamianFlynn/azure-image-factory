@@ -1,6 +1,6 @@
 # Add an image to the factory
 
-An image is a **spec plus a working builder adapter, tests and acceptance evidence**, not a second gallery-name variable. The implemented adapters are NixOS and Ubuntu/Packer. Windows follows separately; do not copy a spec and report an unimplemented image as built.
+An image is a **spec plus a working builder adapter, tests and acceptance evidence**, not a second gallery-name variable. The implemented adapters are NixOS and Ubuntu/Windows Server Packer. [Windows](images/windows.md) has its own update/restart/Sysprep and HTTPS bootstrap; consult its current acceptance boundary before claiming it built. [AVD](avd-next-spec.md) remains a separate unimplemented next spec. Do not copy a spec and report an unimplemented image as built.
 
 ## 1. Understand the layout
 
