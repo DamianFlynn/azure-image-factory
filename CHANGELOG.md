@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Windows Server qualification
+
+- Qualify public source `25ca47c24081076130424f11270925d8ad765183`, Windows Server image 0.1.0: actual updates/restarts/Sysprep, 21m34s direct gallery capture, completed replication and immutable per-image release.
+- Prove real HTTPS runner-/32 deliberate exit-42 cleanup, including the bootstrap VM extension, and empty independent inventories after both runs.
+- Qualify one inbound-denied no-public-IP Windows first boot and agent Ready via public AVM VM 0.15.0; promptly deallocate. Record the image-host 0.3.0 anti-malware passthrough gap and explicit native encryption-at-host opt-out, not a feature registration.
+- Keep no-login, timing, cost and retained-storage limitations explicit; AVD remains a future specification, not an image.
+
 ### Windows Server Packer adapter
 
 - Add a pinned Windows Server 2025 Datacenter ordinary PAYG Gen2 spec, 128-GiB disk, base-derived capability flags and explicit TrustedLaunchSupported subset without claiming confidential computing.

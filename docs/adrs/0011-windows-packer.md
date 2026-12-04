@@ -15,7 +15,7 @@ A separate Windows build group/identity has temporary compute/network/deployment
 
 Derive both support flags from live pinned Marketplace metadata before the first definition deployment. The reviewed base's combined Trusted Launch/confidential capability is narrowed to **TrustedLaunchSupported**, not confidential computing. Build targets Standard Gen2; the minimal consumer omits its security profile and must report the live observation, not infer Standard mode from omission. Do not claim Trusted Launch, hibernation or confidential VM qualification from support metadata. Reject metadata/security/plan mismatches before compute rather than discovering immutable feature conflicts after capture.
 
-The published image-host 0.3.0 interface exposes Windows/secure-password parameters; attempt that path with an in-memory generated password, no public IP/inbound allowance and no login. If real deployment reveals a pattern gap, use public AVM VM after a new preview and report the exact gap. Record only what actually happened in the [Windows tutorial](../images/windows.md).
+The published image-host 0.3.0 Windows preview plans an anti-malware extension despite `allowExtensionOperations=false`, without exposing the underlying disable switch. Do not apply that incompatible no-extension preview. The qualified fallback uses public AVM VM 0.15.0 with the extension explicitly disabled and `encryptionAtHost=false`, after a fresh review; no subscription feature is registered. Its administrator password exists only in process memory and secure ARM stdin. Record the actual capture, replication, release and inbound-denied no-login consumer in the [Windows tutorial](../images/windows.md#recorded-qualification-2026-12-04).
 
 ## Consequences
 
