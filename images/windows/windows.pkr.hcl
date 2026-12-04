@@ -93,7 +93,7 @@ source "azure-arm" "windows" {
 build {
   sources = ["source.azure-arm.windows"]
   provisioner "powershell" {
-    environment_vars = ["FACTORY_VERSION=${var.version}", "FACTORY_COMMIT=${var.source_commit}"]
+    environment_vars = ["FACTORY_VERSION=${var.version}", "FACTORY_COMMIT=${var.source_commit}", "FACTORY_DELIBERATE_FAILURE=${var.deliberate_failure}"]
     script           = "images/windows/baseline.ps1"
   }
   provisioner "powershell" {

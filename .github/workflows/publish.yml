@@ -8,7 +8,7 @@ on:
         required: true
         default: nixos
       exerciseFailure:
-        description: Ubuntu proof only - deliberately fail after SSH, before customization/capture
+        description: Packer proof - deliberately fail after the guest connection, before customization/capture
         type: boolean
         default: false
       enablePublish:
@@ -45,7 +45,7 @@ jobs:
           IMAGE_ID: ${{ inputs.image }}
           EXERCISE_FAILURE: ${{ inputs.exerciseFailure }}
         run: |
-          if [[ "$EXERCISE_FAILURE" == true && "$IMAGE_ID" != ubuntu ]]; then exit 1; fi
+          if [[ "$EXERCISE_FAILURE" == true && "$IMAGE_ID" != ubuntu && "$IMAGE_ID" != windows ]]; then exit 1; fi
           python3 scripts/catalog.py select --image "$IMAGE_ID" >> "$GITHUB_OUTPUT"
       - name: Validate trusted run before granting OIDC
         env:

@@ -1,5 +1,9 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($env:FACTORY_DELIBERATE_FAILURE -eq 'true') {
+    Write-Output 'FACTORY_EXPECTED_FAILURE_42'
+    exit 42
+}
 $directory = 'C:\ProgramData\ImageFactory'
 New-Item -ItemType Directory -Path $directory -Force | Out-Null
 $os = Get-CimInstance Win32_OperatingSystem

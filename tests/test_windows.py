@@ -75,6 +75,10 @@ class Windows(unittest.TestCase):
             self.assertIn(value, final)
         self.assertIn('$invoke + "`r`n" + $existing', final)
         self.assertIn('skip_clean  = true', hcl)
+        self.assertIn('FACTORY_DELIBERATE_FAILURE=${var.deliberate_failure}', hcl)
+        baseline = (ROOT / 'images/windows/baseline.ps1').read_text()
+        self.assertLess(baseline.index('FACTORY_EXPECTED_FAILURE_42'), baseline.index('$directory'))
+        self.assertIn('exit 42', baseline)
 
     def test_definition_parameters_honor_explicit_image_selector(self):
         import sys

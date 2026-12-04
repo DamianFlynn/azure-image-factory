@@ -176,8 +176,6 @@ def check_capabilities(spec, base, definition):
 
 def build(value, image, env, root, fail=False):
     spec = verify(value, image, env)
-    if fail and image != 'ubuntu':
-        raise ValueError('Deliberate failure exercise is implemented only for Ubuntu')
     template = f'images/{image}/{image}.pkr.hcl'
     windows = spec['operatingSystem']['type'] == 'Windows'
     ingress_port = '5986' if windows else '22'
